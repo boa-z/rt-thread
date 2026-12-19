@@ -89,6 +89,8 @@ def main():
                                      "pack", "bootloader.bin")
     vendor_pbp = os.path.join(sdk, "bsp", "artinchip", "sys", "d21x",
                               "d21x.pbp")
+    vendor_bootloader_aic = os.path.join(sdk, "out", "minimal",
+                                        "bootloader.aic")
     if not os.path.isfile(vendor_bootloader):
         vendor_bootloader = os.path.join(sdk, "vendor", "boot",
                                          "d213-demo128-nand", "bootloader.bin")
@@ -122,6 +124,8 @@ def main():
     shutil.copy2(os.path.join(PACK_DIR, "ddr_init.json"), out)
     shutil.copy2(vendor_bootloader, out)
     shutil.copy2(vendor_pbp, out)
+    if os.path.isfile(vendor_bootloader_aic):
+        shutil.copy2(vendor_bootloader_aic, out)
 
     env = os.environ.copy()
     tool_paths = [scripts, os.path.join(sdk, "tools")]
