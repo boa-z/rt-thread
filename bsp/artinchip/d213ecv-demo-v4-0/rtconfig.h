@@ -108,6 +108,7 @@
 #define RT_CONSOLEBUF_SIZE 128
 #define RT_CONSOLE_DEVICE_NAME "uart0"
 #define RT_VER_NUM 0x50400
+#define RT_USING_STDC_ATOMIC
 #define RT_BACKTRACE_LEVEL_MAX_NR 32
 /* end of RT-Thread Kernel */
 #define ARCH_TEXT_OFFSET 0x200000
@@ -147,7 +148,6 @@
 #define MSH_USING_BUILT_IN_COMMANDS
 #define FINSH_USING_DESCRIPTION
 #define FINSH_ARG_MAX 10
-#define FINSH_USING_OPTION_COMPLETION
 
 /* DFS: device virtual file system */
 
@@ -159,7 +159,22 @@
 #define RT_UNAMED_PIPE_NUMBER 64
 #define RT_USING_SERIAL
 #define RT_USING_SERIAL_V1
-#define RT_SERIAL_RB_BUFSZ 512
+#define RT_SERIAL_RB_BUFSZ 64
+#define RT_USING_CAN
+#define RT_CANMSG_BOX_SZ 16
+#define RT_CANSND_BOX_NUM 1
+#define RT_CANSND_MSG_TIMEOUT 100
+#define RT_CAN_NB_TX_FIFO_SIZE 256
+#define RT_USING_ADC
+#define RT_USING_ADC_V1
+#define RT_USING_I2C
+#define RT_USING_I2C_BITOPS
+#define RT_USING_PWM
+#define RT_USING_RTC
+#define RT_USING_WDT
+#define RT_USING_TOUCH
+#define RT_TOUCH_PIN_IRQ
+#define RT_USING_PIN
 /* end of Device Drivers */
 
 /* C/C++ and POSIX layer */
@@ -198,7 +213,10 @@
 /* Utilities */
 
 #define RT_USING_ADT
+#define RT_USING_ADT_AVL
 #define RT_USING_ADT_BITMAP
+#define RT_USING_ADT_HASHMAP
+#define RT_USING_ADT_REF
 /* end of Utilities */
 
 /* Using USB legacy version */
@@ -209,14 +227,123 @@
 /* RT-Thread Utestcases */
 
 /* end of RT-Thread Utestcases */
-#define AIC_SOC_D21X
-#define SOC_D213
 
 /* Board options */
 
-#define BSP_USING_UART0
+#define AIC_DRAM_TOTAL_SIZE 0x8000000
+#define AIC_BOOTLOADER_RESERVED_SIZE 0x800000
 #define BSP_UART_CLK_FREQ 48000000
 #define BSP_CLINT_FREQ 4000000
 /* end of Board options */
+
+/* Testing */
+
+/* end of Testing */
+
+/* On-chip Peripheral Drivers */
+
+#define BSP_USING_GPIO
+
+/* UART */
+
+#define BSP_USING_UART0
+#define BSP_USING_UART1
+/* end of UART */
+
+/* I2C */
+
+#define BSP_USING_I2C3
+#define BSP_I2C3_SPEED 400000
+/* end of I2C */
+
+/* ADC (GPAI) */
+
+#define BSP_USING_GPAI6
+#define BSP_GPAI6_ADC_ACQ 0x2f
+/* end of ADC (GPAI) */
+
+/* Keys (KEYADC) */
+
+#define BSP_USING_KEYADC
+#define BSP_KEYADC_LONG_PRESS_MS 1000
+/* end of Keys (KEYADC) */
+
+/* Touch */
+
+#define BSP_USING_TOUCH_GT911
+#define BSP_TOUCH_GT911_I2C_BUS "i2c3"
+#define BSP_TOUCH_GT911_RST_PIN "PA.8"
+#define BSP_TOUCH_GT911_INT_PIN "PA.9"
+#define BSP_TOUCH_GT911_X_RANGE 1024
+#define BSP_TOUCH_GT911_Y_RANGE 600
+/* end of Touch */
+
+/* CAN */
+
+#define BSP_USING_CAN0
+#define BSP_USING_CAN1
+/* end of CAN */
+#define BSP_USING_PWM
+#define BSP_USING_WDT
+#define BSP_USING_RTC
+
+/* Thermal Sensor (TSEN) */
+
+/* end of Thermal Sensor (TSEN) */
+
+/* Crypto Engine (CE) */
+
+/* end of Crypto Engine (CE) */
+#define BSP_USING_PERIPH_TEST
+
+/* Display */
+
+#define BSP_USING_DISPLAY
+#define BSP_DISPLAY_WIDTH 1024
+#define BSP_DISPLAY_HEIGHT 600
+#define BSP_DISPLAY_PIXCLOCK 52000000
+#define BSP_DISPLAY_HFP 160
+#define BSP_DISPLAY_HBP 160
+#define BSP_DISPLAY_HSW 20
+#define BSP_DISPLAY_VFP 20
+#define BSP_DISPLAY_VBP 12
+#define BSP_DISPLAY_VSW 2
+#define BSP_DISPLAY_LVDS_LINK 1
+#define BSP_DISPLAY_LVDS_MODE 0
+#define BSP_DISPLAY_FB_COUNT 2
+#define BSP_DISPLAY_PANEL_ENABLE_GPIO "PC.7"
+#define AIC_FB_RESERVED_SIZE 0x2000000
+/* end of Display */
+#define BSP_USING_GE
+
+/* QSPI / SPI NAND */
+
+/* end of QSPI / SPI NAND */
+
+/* DMA */
+
+#define BSP_USING_DMA
+/* end of DMA */
+
+/* Audio */
+
+/* end of Audio */
+
+/* SD/MMC (SDMC) */
+
+/* end of SD/MMC (SDMC) */
+
+/* Ethernet */
+
+/* end of Ethernet */
+
+/* USB */
+
+/* end of USB */
+/* end of On-chip Peripheral Drivers */
+#define AIC_SOC_D21X
+#define AIC_USING_HAL_I2C
+#define AIC_USING_DRV_I2C
+#define BOARD_ARTINCHIP_D213_DEMO128
 
 #endif

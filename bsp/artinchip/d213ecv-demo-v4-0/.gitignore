@@ -1,10 +1,22 @@
 build/
 dist/
+<<<<<<< HEAD
 .sconsign.dblite
 __pycache__/
+=======
+images/
+.config.old
+link.lds
+>>>>>>> 2a1b8b2df4 ([bsp][artinchip] add D213ECV-DEMO-V4-0 board support)
 rtthread.elf
 rtthread.bin
 rtthread.map
 rtthread.asm
+<<<<<<< HEAD
 .cconfig.h
 .config.old
+=======
+*.log
+__pycache__/
+.sconsign.dblite
+>>>>>>> 2a1b8b2df4 ([bsp][artinchip] add D213ECV-DEMO-V4-0 board support)
