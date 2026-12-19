@@ -83,10 +83,18 @@ def main():
     out = os.path.abspath(args.out)
 
     scripts = os.path.join(sdk, "tools", "scripts")
+    if not os.path.isdir(scripts):
+        scripts = os.path.join(sdk, "vendor", "artinchip")
     vendor_bootloader = os.path.join(sdk, "target", "d21x", "demo128-nand",
                                      "pack", "bootloader.bin")
     vendor_pbp = os.path.join(sdk, "bsp", "artinchip", "sys", "d21x",
                               "d21x.pbp")
+    if not os.path.isfile(vendor_bootloader):
+        vendor_bootloader = os.path.join(sdk, "vendor", "boot",
+                                         "d213-demo128-nand", "bootloader.bin")
+    if not os.path.isfile(vendor_pbp):
+        vendor_pbp = os.path.join(sdk, "vendor", "boot",
+                                  "d213-demo128-nand", "d21x.pbp")
     mk_image = os.path.join(scripts, "mk_image.py")
     gen_part = os.path.join(scripts, "gen_partition_table.py")
     mk_priv = os.path.join(scripts, "mk_private_resource.py")
@@ -116,7 +124,8 @@ def main():
     shutil.copy2(vendor_pbp, out)
 
     env = os.environ.copy()
-    env["PATH"] = scripts + os.pathsep + env.get("PATH", "")
+    tool_paths = [scripts, os.path.join(sdk, "tools")]
+    env["PATH"] = os.pathsep.join(tool_paths) + os.pathsep + env.get("PATH", "")
 
     # 1. Partition table and private DDR resource.
     run([python, gen_part,

@@ -13,6 +13,8 @@
 #ifndef _ARTINCHIP_HAL_SDMC_H_
 #define _ARTINCHIP_HAL_SDMC_H_
 
+#include "aic_osal.h"
+
 #define SDMC_CLOCK_MIN 400000 /* 400KHz */
 #ifdef FPGA_BOARD_ARTINCHIP
 #define SDMC_CLOCK_MAX 48000000 /* 48MHz */
