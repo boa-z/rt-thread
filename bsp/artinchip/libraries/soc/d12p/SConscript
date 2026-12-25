@@ -1,0 +1,10 @@
+from building import *
+
+cwd = GetCurrentDir()
+src = ['port/interrupt.c', 'port/clock.c']
+if GetDepend('BSP_USING_UART0'):
+    src += ['drivers/drv_uart.c']
+
+group = DefineGroup('D12p', src, depend=['AIC_SOC_D12P'],
+                    CPPPATH=[cwd + '/include', cwd + '/../../include'])
+Return('group')

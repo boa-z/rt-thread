@@ -1,0 +1,17 @@
+config SOC_D126
+    bool
+    default y
+    select AIC_SOC_D12P
+    select ARCH_RISCV32
+    select ARCH_RISCV_FPU_S
+    select ARCH_RISCV_M_MODE
+    select RT_USING_RISCV_NEW_COMMON
+    select RT_USING_ADT
+    select RT_USING_ADT_BITMAP
+    select RT_USING_COMPONENTS_INIT
+    select RT_USING_USER_MAIN
+
+config BSP_USING_UART0
+    bool "Enable UART0 console"
+    depends on RT_USING_SERIAL_V1
+    default y
