@@ -304,7 +304,15 @@ void rt_hw_trap(struct rt_hw_stack_frame *regs)
 {
     rt_ubase_t xcause = regs->xcause;
     rt_ubase_t tval = csr_read_clear(CSR_TVAL, 0);
+#ifdef RT_USING_SMART
     rt_bool_t is_user_fault = !(regs->xstatus & SR_PP);
+#endif
+
+#if defined(RT_PIC_RISCV_CLIC) || (defined(INTC_TYPE) && INTC_TYPE == INTC_TYPE_CLIC)
+    /* CLIC encodes previous privilege and interrupt level above the
+     * 12-bit exception code. Keep the raw cause in the saved frame. */
+    xcause &= CAUSE_IRQ_FLAG | 0xfff;
+#endif
 
     /* IRQ */
     if (xcause & CAUSE_IRQ_FLAG)

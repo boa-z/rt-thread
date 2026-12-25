@@ -121,6 +121,7 @@ static void riscv_clic_set_mintthresh(struct riscv_clic *clic, rt_uint32_t mintt
     }
 }
 
+#ifndef PIC_DISABLE_DM
 static void riscv_clic_irq_ack_raw(struct riscv_clic *clic, int hwirq)
 {
     if (clic->shv)
@@ -130,6 +131,7 @@ static void riscv_clic_irq_ack_raw(struct riscv_clic *clic, int hwirq)
 
     (void)csr_swap(CSR_NXTI, 0UL);
 }
+#endif
 
 static void riscv_clic_irq_mask_raw(struct riscv_clic *clic, int hwirq)
 {
@@ -167,6 +169,7 @@ static void riscv_clic_irq_unmask_raw(struct riscv_clic *clic, int hwirq)
     HWREG8(clic->regs + CLIC_INT_IE + 4 * hwirq) = CLIC_INT_IE_ENABLE;
 }
 
+#if !defined(PIC_DISABLE_DM) || defined(RT_USING_SMP)
 static void riscv_clic_irq_send_ipi_raw(struct riscv_clic *clic, int ipi, rt_bitmap_t *cpumask)
 {
 #ifdef RT_USING_SMP
@@ -198,6 +201,7 @@ static void riscv_clic_irq_send_ipi_raw(struct riscv_clic *clic, int ipi, rt_bit
     RT_UNUSED(cpumask);
 #endif /* RT_USING_SMP */
 }
+#endif
 
 static rt_bool_t riscv_clic_handler_isr_raw(struct riscv_clic *clic, int hwirq,
         rt_bool_t (*callback)(int hwirq, void *data), void *data)
