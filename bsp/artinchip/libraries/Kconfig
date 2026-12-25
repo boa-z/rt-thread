@@ -1,3 +1,6 @@
+config AIC_SOC_D12P
+    bool
+
 config AIC_SOC_D21X
     bool
     default n
