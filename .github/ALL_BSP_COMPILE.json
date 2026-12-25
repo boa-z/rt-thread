@@ -425,6 +425,7 @@
       "RTT_BSP": "riscv64-unknown",
       "RTT_TOOL_CHAIN": "sourcery-riscv64-unknown-elf",
       "SUB_RTT_BSP": [
+        "artinchip/d126fxr-demo-v1-1",
         "artinchip/d213ecv-demo-v4-0",
         "bluetrum/ab32vg1-ab-prougen",
         "qemu-virt64-riscv",
