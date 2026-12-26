@@ -22,8 +22,6 @@ struct aic_uart
     const char *name;
     rt_bool_t rx_enabled;
     rt_uint64_t tx_timeout_ticks;
-    struct rt_thread rx_thread;
-    rt_align(RT_ALIGN_SIZE) rt_uint8_t rx_stack[512];
 };
 
 static const struct aic_device_resource uart_resources[8] = {
@@ -193,6 +191,11 @@ static rt_err_t aic_uart_configure(struct rt_serial_device *serial,
 restore_lcr:
     aic_write32(uart->resource->base + UART_LCR, old_lcr);
 out:
+    /* Restore RX after a live baud change only once IER is accessible. */
+    if (uart->rx_enabled && !(aic_read32(uart->resource->base + UART_LCR) & UART_LCR_DLAB))
+    {
+        aic_write32(uart->resource->base + UART_IER, UART_IER_RDA);
+    }
     rt_hw_interrupt_enable(level);
     return ret;
 }
@@ -202,17 +205,26 @@ static rt_err_t aic_uart_control(struct rt_serial_device *serial, int cmd, void 
     struct aic_uart *uart = serial->parent.user_data;
     rt_base_t level;
 
-    switch (cmd)
+    if (cmd != RT_DEVICE_CTRL_SET_INT && cmd != RT_DEVICE_CTRL_CLR_INT)
     {
-    case RT_DEVICE_CTRL_SET_INT:
-    case RT_DEVICE_CTRL_CLR_INT:
-        level = rt_hw_interrupt_disable();
-        uart->rx_enabled = (cmd == RT_DEVICE_CTRL_SET_INT);
-        rt_hw_interrupt_enable(level);
-        return RT_EOK;
-    default:
         return -RT_ENOSYS;
     }
+
+    level = rt_hw_interrupt_disable();
+    uart->rx_enabled = (cmd == RT_DEVICE_CTRL_SET_INT);
+    if (uart->rx_enabled)
+    {
+        aic_write32(uart->resource->base + UART_IER, UART_IER_RDA);
+        rt_hw_interrupt_umask(IRQ_PLIC(uart->resource->irq));
+    }
+    else
+    {
+        /* Serial-v1 frees the receive FIFO after CLR_INT returns. */
+        rt_hw_interrupt_mask(IRQ_PLIC(uart->resource->irq));
+        aic_write32(uart->resource->base + UART_IER, 0);
+    }
+    rt_hw_interrupt_enable(level);
+    return RT_EOK;
 }
 
 static int aic_uart_putc(struct rt_serial_device *serial, char c)
@@ -253,61 +265,16 @@ static const struct rt_uart_ops aic_uart_ops = {
     .getc = aic_uart_getc,
 };
 
-static void aic_uart_rx_poll(void *parameter)
+static void aic_uart_isr(int vector, void *param)
 {
-    struct aic_uart *uart = parameter;
+    struct aic_uart *uart = param;
 
-    for (;;)
+    /* A pending PLIC request can outlive a FIFO reset. */
+    if (uart->rx_enabled && (aic_read32(uart->resource->base + UART_LSR) & UART_LSR_DR))
     {
-        rt_base_t level = rt_hw_interrupt_disable();
-
-        /* Serial-v1 owns the FIFO. Serialize with close/reconfigure
-         * so the single-core poller cannot access a freed FIFO. */
-        if (uart->rx_enabled && uart->serial.serial_rx != RT_NULL &&
-            (aic_read32(uart->resource->base + UART_LSR) & UART_LSR_DR))
-        {
-            rt_hw_serial_isr(&uart->serial, RT_SERIAL_EVENT_RX_IND);
-        }
-        rt_hw_interrupt_enable(level);
-        rt_thread_mdelay(1);
+        rt_hw_serial_isr(&uart->serial, RT_SERIAL_EVENT_RX_IND);
     }
 }
-
-static int aic_uart_poll_init(void)
-{
-    rt_err_t ret;
-    int priority = RT_THREAD_PRIORITY_MAX / 2;
-
-#ifdef RT_USING_FINSH
-    /* Poll RX even while the shell is busy transmitting console output. */
-    priority = FINSH_THREAD_PRIORITY > 0 ? FINSH_THREAD_PRIORITY - 1 : 0;
-#endif
-
-    for (unsigned int index = 0; index < 8; index++)
-    {
-        struct aic_uart *uart;
-
-        if (!aic_uart_enabled(index))
-        {
-            continue;
-        }
-        uart = &uart_instances[index];
-        ret = rt_thread_init(&uart->rx_thread, uart->name, aic_uart_rx_poll,
-                             uart, uart->rx_stack, sizeof(uart->rx_stack),
-                             priority, 10);
-        if (ret != RT_EOK)
-        {
-            return ret;
-        }
-        ret = rt_thread_startup(&uart->rx_thread);
-        if (ret != RT_EOK)
-        {
-            return ret;
-        }
-    }
-    return RT_EOK;
-}
-INIT_DEVICE_EXPORT(aic_uart_poll_init);
 
 void rt_hw_serial_init(void)
 {
@@ -330,5 +297,9 @@ void rt_hw_serial_init(void)
                                     RT_DEVICE_FLAG_RDWR | RT_DEVICE_FLAG_INT_RX,
                                     uart);
         RT_ASSERT(ret == RT_EOK);
+        if (ret == RT_EOK)
+        {
+            rt_hw_interrupt_install(IRQ_PLIC(uart->resource->irq), aic_uart_isr, uart, uart->name);
+        }
     }
 }
