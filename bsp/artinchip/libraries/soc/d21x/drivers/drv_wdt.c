@@ -44,15 +44,19 @@ static void wdt_set_ticks(rt_uint32_t ticks)
 
 static rt_err_t wdt_init(rt_watchdog_t *wdt)
 {
+    rt_base_t level = rt_hw_interrupt_disable();
+
     /* Leave an active watchdog running across device open. */
     if (aic_read32(WDT_CTL) & WDT_WRITE_PROTECT)
     {
+        rt_hw_interrupt_enable(level);
         return -RT_EBUSY;
     }
     if (!(aic_read32(WDT_CTL) & WDT_ENABLE))
     {
         wdt_set_ticks(10U * WDT_FREQ);
     }
+    rt_hw_interrupt_enable(level);
     return RT_EOK;
 }
 
@@ -70,6 +74,13 @@ static rt_err_t wdt_control(rt_watchdog_t *wdt, int cmd, void *arg)
         return -RT_EINVAL;
     }
     level = rt_hw_interrupt_disable();
+    /* REG_WR_DIS leaves only the operation register writable. */
+    if ((cmd == RT_DEVICE_CTRL_WDT_SET_TIMEOUT || cmd == RT_DEVICE_CTRL_WDT_START ||
+         cmd == RT_DEVICE_CTRL_WDT_STOP) && (aic_read32(WDT_CTL) & WDT_WRITE_PROTECT))
+    {
+        rt_hw_interrupt_enable(level);
+        return -RT_EBUSY;
+    }
     switch (cmd)
     {
     case RT_DEVICE_CTRL_WDT_SET_TIMEOUT:

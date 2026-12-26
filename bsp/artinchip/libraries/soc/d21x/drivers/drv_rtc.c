@@ -126,6 +126,16 @@ static rt_err_t rtc_set_alarm(struct rt_rtc_wkalarm *alarm)
     {
         rtc_write_seconds(RTC_ALARM, target);
         aic_write32(RTC_CTL, ctl | RTC_ALARM_EN);
+        /* TCNT can advance while the four alarm bytes are written. */
+        if (target <= aic_read32(RTC_TCNT))
+        {
+            aic_write32(RTC_CTL, ctl);
+            aic_write32(RTC_IRQ_STA, RTC_ALARM_IRQ);
+            aic_write32(RTC_KEY, 0);
+            rt_hw_interrupt_enable(level);
+            rt_alarm_update(&rtc.parent, 1);
+            return RT_EOK;
+        }
     }
     aic_write32(RTC_KEY, 0);
     rt_hw_interrupt_enable(level);
