@@ -5,7 +5,7 @@ RTT_DIR := ../../..
 PKGS_DIR := packages
 
 source "$(RTT_DIR)/Kconfig"
-osource "$(PKGS_DIR)/Kconfig"
+osource "$PKGS_DIR/Kconfig"
 orsource "libraries/Kconfig"
 orsource "../libraries/Kconfig"
 rsource "board/Kconfig"
