@@ -5,6 +5,7 @@
  */
 
 #include <rtdevice.h>
+#include <rthw.h>
 #include "aic_soc.h"
 
 /* D21x User Manual 10.2. The watchdog counts XTAL24M / 750 cycles.
@@ -72,6 +73,12 @@ static rt_err_t wdt_control(rt_watchdog_t *wdt, int cmd, void *arg)
         !seconds)
     {
         return -RT_EINVAL;
+    }
+    if (cmd == RT_DEVICE_CTRL_WDT_GET_TIMELEFT)
+    {
+        /* WDOG_CNT may still show the pre-feed count for one 32 kHz
+         * cycle (D21x User Manual 10.2.5.2). Wait before masking IRQs. */
+        rt_hw_us_delay((1000000U + WDT_FREQ - 1) / WDT_FREQ);
     }
     level = rt_hw_interrupt_disable();
     /* REG_WR_DIS leaves only the operation register writable. */
