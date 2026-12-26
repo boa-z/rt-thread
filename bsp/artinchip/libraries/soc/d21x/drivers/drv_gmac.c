@@ -120,27 +120,31 @@ static int phy_read(rt_uint32_t reg)
 
 static void gmac_link(void *arg)
 {
-    rt_bool_t up = RT_FALSE;
+    rt_bool_t notify = RT_FALSE;
 
     while (1)
     {
-        /* BMSR link status is latched low. Read it twice after a link loss. */
-        int status;
+        int status = phy_read(PHY_BMSR);
         rt_bool_t linked;
 
-        phy_read(PHY_BMSR);
-        status = phy_read(PHY_BMSR);
+        /* BMSR latches link loss until read. While up, keep that first
+         * sample so even a short disconnect forces speed renegotiation.
+         * While down, discard a stale low before checking for carrier. */
+        if (!link_up && status >= 0 && !(status & PHY_LINK))
+        {
+            status = phy_read(PHY_BMSR);
+        }
         linked = status >= 0 && status != 0xffff &&
                  (status & PHY_LINK) && (status & PHY_NEGOTIATED);
 
-        if (linked && !up)
+        if (linked && !link_up)
         {
             int local = phy_read(PHY_ADVERTISE);
             int peer = phy_read(PHY_PARTNER);
             int common = local & peer;
             rt_uint32_t mode = SPEED_10;
 
-            if (local < 0 || peer < 0)
+            if (local < 0 || peer < 0 || local == 0xffff || peer == 0xffff)
             {
                 rt_thread_mdelay(500);
                 continue;
@@ -155,10 +159,15 @@ static void gmac_link(void *arg)
             }
             aic_write32(MAC_CFG, mode);
         }
-        link_up = linked;
-        if (linked != up && eth_device_linkchange(&eth, linked) == RT_EOK)
+        if (linked != link_up)
         {
-            up = linked;
+            link_up = linked;
+            notify = RT_TRUE;
+        }
+        /* Retry the latest state if the Ethernet thread mailbox was full. */
+        if (notify && eth_device_linkchange(&eth, linked) == RT_EOK)
+        {
+            notify = RT_FALSE;
         }
         rt_thread_mdelay(500);
     }
