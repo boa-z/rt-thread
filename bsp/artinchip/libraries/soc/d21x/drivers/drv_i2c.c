@@ -21,6 +21,7 @@
 #define I2C_ENABLE    0x48
 #define I2C_ENABLED   0x4c
 #define I2C_STATUS    0x50
+#define I2C_ABORT_SRC 0x54
 #define I2C_SPIKE_LEN 0xb0
 
 #define CTL_MASTER      (1U << 0)
@@ -31,6 +32,7 @@
 #define DATA_STOP       (1U << 9)
 #define DATA_RESTART    (1U << 10)
 #define IRQ_ABORT       (1U << 6)
+#define ARB_LOST        (1U << 12)
 #define IRQ_STOP        (1U << 9)
 #define STATUS_TX_SPACE (1U << 1)
 #define STATUS_RX_DATA  (1U << 3)
@@ -79,7 +81,7 @@ static rt_err_t i2c_wait(rt_ubase_t base, rt_uint32_t reg, rt_uint32_t mask)
 
         if (aic_read32(base + I2C_IRQ_RAW) & IRQ_ABORT)
         {
-            return -RT_EIO;
+            return (aic_read32(base + I2C_ABORT_SRC) & ARB_LOST) ? -RT_EBUSY : -RT_EIO;
         }
         if (status & mask)
         {
@@ -171,11 +173,23 @@ static rt_ssize_t i2c_xfer(struct rt_i2c_bus_device *bus, struct rt_i2c_msg msgs
     {
         ret = i2c_wait(base, I2C_IRQ_RAW, IRQ_STOP);
     }
-    if (ret == -RT_ETIMEOUT)
+    if (ret == -RT_ETIMEOUT && (aic_read32(base + I2C_ENABLED) & ENABLE_ON))
     {
+        rt_uint64_t start = riscv_timer_rdtime();
+
+        /* ABORT self-clears after STOP and TX FIFO flush. Keep the master
+         * enabled until then, but bound recovery if SCL is held low. */
         aic_write32(base + I2C_ENABLE, ENABLE_ON | ENABLE_ABORT);
+        while (aic_read32(base + I2C_ENABLE) & ENABLE_ABORT)
+        {
+            if (riscv_timer_rdtime() - start >= I2C_TIMEOUT)
+            {
+                break;
+            }
+        }
     }
     disable_ret = i2c_enable(base, 0);
+    aic_write32(base + I2C_IRQ_CLEAR, IRQ_ABORT | IRQ_STOP);
     if (ret != RT_EOK)
     {
         return ret;
