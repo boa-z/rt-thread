@@ -190,9 +190,13 @@ static rt_base_t aic_gpio_pin_get(const char *name)
     while (*cursor >= '0' && *cursor <= '9')
     {
         pin = pin * 10 + (*cursor - '0');
+        if (pin >= AIC_GPIO_PINS_PER_GROUP)
+        {
+            return -RT_EINVAL;
+        }
         cursor++;
     }
-    if (*cursor != '\0' || pin >= AIC_GPIO_PINS_PER_GROUP)
+    if (*cursor != '\0')
     {
         return -RT_EINVAL;
     }
@@ -209,6 +213,9 @@ struct aic_gpio_irq
     void *args;
 };
 
+/* A callback may disable and reattach another pin from the same bank.
+ * Cancel its captured event before the replacement handler can run. */
+static rt_uint32_t dispatch_pending[AIC_GPIO_IRQ_GROUPS];
 static struct aic_gpio_irq pin_irqs[AIC_GPIO_IRQ_GROUPS * AIC_GPIO_PINS_PER_GROUP];
 
 static rt_err_t aic_gpio_attach(struct rt_device *device, rt_base_t pin, rt_uint8_t mode,
@@ -270,6 +277,7 @@ static rt_err_t aic_gpio_irq_enable(struct rt_device *device, rt_base_t pin, rt_
     else if (!enabled)
     {
         aic_write32(reg, mask & ~bit);
+        dispatch_pending[pin / AIC_GPIO_PINS_PER_GROUP] &= ~bit;
     }
     rt_hw_interrupt_enable(level);
     return RT_EOK;
@@ -295,16 +303,17 @@ static void aic_gpio_isr(int vector, void *param)
 {
     rt_ubase_t group = (rt_ubase_t)param;
     rt_ubase_t base = AIC_GPIO_BASE + group * AIC_GPIO_GROUP_STRIDE;
-    rt_uint32_t pending = aic_read32(base + AIC_GPIO_IRQ_STA_OFFSET);
+    rt_uint32_t *pending = &dispatch_pending[group];
 
     /* Clear the captured edges before callbacks can generate new ones. */
-    aic_write32(base + AIC_GPIO_IRQ_STA_OFFSET, pending);
-    while (pending)
+    *pending = aic_read32(base + AIC_GPIO_IRQ_STA_OFFSET);
+    aic_write32(base + AIC_GPIO_IRQ_STA_OFFSET, *pending);
+    while (*pending)
     {
-        unsigned int offset = __builtin_ctz(pending);
+        unsigned int offset = __builtin_ctz(*pending);
         struct aic_gpio_irq *irq = &pin_irqs[group * AIC_GPIO_PINS_PER_GROUP + offset];
 
-        pending &= pending - 1;
+        *pending &= *pending - 1;
         if (irq->handler && (aic_read32(base + AIC_GPIO_IRQ_EN_OFFSET) & (1U << offset)))
         {
             irq->handler(irq->args);
