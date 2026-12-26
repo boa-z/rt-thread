@@ -5,7 +5,7 @@
  */
 
 #include <rtdevice.h>
-#include <rthw.h>
+#include <riscv_timer.h>
 #include "aic_soc.h"
 
 /* D21x User Manual 10.2. The watchdog counts XTAL24M / 750 cycles.
@@ -24,12 +24,14 @@
 #define WDT_FREQ          32000U
 
 static rt_watchdog_t watchdog;
+static volatile rt_uint64_t last_feed;
 
 static void wdt_feed(void)
 {
     /* The two operation keys must be consecutive writes. */
     aic_write32(WDT_OP, 0xa1c55555);
     aic_write32(WDT_OP, 0xa1caaaaa);
+    last_feed = riscv_timer_rdtime();
 }
 
 static void wdt_set_ticks(rt_uint32_t ticks)
@@ -76,9 +78,15 @@ static rt_err_t wdt_control(rt_watchdog_t *wdt, int cmd, void *arg)
     }
     if (cmd == RT_DEVICE_CTRL_WDT_GET_TIMELEFT)
     {
-        /* WDOG_CNT may still show the pre-feed count for one 32 kHz
-         * cycle (D21x User Manual 10.2.5.2). Wait before masking IRQs. */
-        rt_hw_us_delay((1000000U + WDT_FREQ - 1) / WDT_FREQ);
+        rt_uint64_t feed = last_feed;
+
+        /* On D213 WDOG_CNT can advance for several 32 kHz clocks after
+         * OP_CNT_CLR. A fresh count cannot exceed 32 in the first ms.
+         * Bound the wait from the feed and leave interrupts enabled. */
+        while (riscv_timer_rdtime() - feed < BSP_CLINT_FREQ / 1000 &&
+               aic_read32(WDT_CNT) > WDT_FREQ / 1000)
+        {
+        }
     }
     level = rt_hw_interrupt_disable();
     /* REG_WR_DIS leaves only the operation register writable. */
