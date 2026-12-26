@@ -32,9 +32,14 @@ static rt_uint32_t period_ns;
 static rt_uint32_t pulse_ns;
 static rt_bool_t running;
 
+static rt_uint32_t pwm_divider(void)
+{
+    return (period_ns - 1) / (PWM_TICK_NS * PWM_MAX_TICKS) + 1;
+}
+
 static void pwm_start(void)
 {
-    rt_uint32_t div = (period_ns - 1) / (PWM_TICK_NS * PWM_MAX_TICKS) + 1;
+    rt_uint32_t div = pwm_divider();
     rt_uint32_t tick = div * PWM_TICK_NS;
     rt_uint32_t period = period_ns / tick;
     rt_uint32_t pulse = pulse_ns / tick;
@@ -94,9 +99,14 @@ static rt_err_t pwm_control(struct rt_device_pwm *device, int cmd, void *arg)
         }
         break;
     case PWM_CMD_GET:
-        cfg->period = period_ns;
-        cfg->pulse = pulse_ns;
+    {
+        /* Keep the requested values for period-only and pulse-only updates. */
+        rt_uint32_t tick = period_ns ? pwm_divider() * PWM_TICK_NS : PWM_TICK_NS;
+
+        cfg->period = period_ns / tick * tick;
+        cfg->pulse = pulse_ns / tick * tick;
         break;
+    }
     case PWM_CMD_ENABLE:
         if (!period_ns)
         {

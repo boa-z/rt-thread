@@ -29,12 +29,17 @@ static struct rt_mutex gpai_lock;
 static rt_err_t gpai_enable(struct rt_adc_device *dev, rt_int8_t channel, rt_bool_t enabled)
 {
     rt_uint32_t value;
+    rt_err_t ret;
 
     if (channel != BSP_GPAI_CHANNEL)
     {
         return -RT_EINVAL;
     }
-    rt_mutex_take(&gpai_lock, RT_WAITING_FOREVER);
+    ret = rt_mutex_take(&gpai_lock, RT_WAITING_FOREVER);
+    if (ret != RT_EOK)
+    {
+        return ret;
+    }
     value = aic_read32(GPAI_MODULE);
     if (enabled)
     {
@@ -52,13 +57,17 @@ static rt_err_t gpai_enable(struct rt_adc_device *dev, rt_int8_t channel, rt_boo
 static rt_err_t gpai_convert(struct rt_adc_device *dev, rt_int8_t channel, rt_uint32_t *value)
 {
     rt_uint64_t start;
-    rt_err_t ret = -RT_ETIMEOUT;
+    rt_err_t ret;
 
     if (channel != BSP_GPAI_CHANNEL || !value)
     {
         return -RT_EINVAL;
     }
-    rt_mutex_take(&gpai_lock, RT_WAITING_FOREVER);
+    ret = rt_mutex_take(&gpai_lock, RT_WAITING_FOREVER);
+    if (ret != RT_EOK)
+    {
+        return ret;
+    }
     if (!(aic_read32(GPAI_MODULE) & GPAI_CHANNEL(channel)) ||
         (aic_read32(GPAI_CONTROL(channel)) & GPAI_BUSY))
     {
@@ -66,6 +75,7 @@ static rt_err_t gpai_convert(struct rt_adc_device *dev, rt_int8_t channel, rt_ui
         return -RT_EBUSY;
     }
 
+    ret = -RT_ETIMEOUT;
     start = riscv_timer_rdtime();
     aic_write32(GPAI_FIFO(channel), GPAI_FLUSH);
     while (aic_read32(GPAI_FIFO(channel)) & GPAI_FLUSH)
