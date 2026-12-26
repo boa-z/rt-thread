@@ -49,7 +49,7 @@ rt_err_t aic_spi_dma_start(rt_uint32_t index, rt_ubase_t fifo, rt_size_t len)
     return aic_dma_start(index, &ch->task, DMA_SRC_REQUEST, spi_complete);
 }
 
-rt_err_t aic_spi_dma_finish(rt_uint32_t index, void *dest, rt_size_t len)
+rt_err_t aic_spi_dma_finish(rt_uint32_t index, const rt_uint8_t **buffer, rt_size_t len)
 {
     struct spi_dma *ch = &channels[index];
     rt_err_t ret = rt_completion_wait(&ch->done, rt_tick_from_millisecond(500));
@@ -64,6 +64,6 @@ rt_err_t aic_spi_dma_finish(rt_uint32_t index, void *dest, rt_size_t len)
         return ret != RT_EOK ? ret : ch->result;
     }
     aic_dma_complete(ch->buffer, len);
-    rt_memcpy(dest, ch->buffer, len);
+    *buffer = ch->buffer;
     return RT_EOK;
 }

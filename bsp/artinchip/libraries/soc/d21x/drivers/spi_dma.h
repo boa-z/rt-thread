@@ -12,6 +12,6 @@
 #define SPI_DMA_SIZE 2048U
 
 rt_err_t aic_spi_dma_start(rt_uint32_t index, rt_ubase_t fifo, rt_size_t len);
-rt_err_t aic_spi_dma_finish(rt_uint32_t index, void *dest, rt_size_t len);
+rt_err_t aic_spi_dma_finish(rt_uint32_t index, const rt_uint8_t **buffer, rt_size_t len);
 
 #endif

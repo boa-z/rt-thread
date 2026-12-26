@@ -80,7 +80,10 @@ static rt_err_t nand_read(struct rt_mtd_nand_device *dev, rt_off_t page,
     {
         return -RT_EINVAL;
     }
-    rt_mutex_take(&page_lock, RT_WAITING_FOREVER);
+    if (rt_mutex_take(&page_lock, RT_WAITING_FOREVER) != RT_EOK)
+    {
+        return -RT_MTD_EBUSY;
+    }
     ret = nand_load(page);
     if (ret == RT_EOK || ret == -RT_MTD_EECC_CORRECT)
     {

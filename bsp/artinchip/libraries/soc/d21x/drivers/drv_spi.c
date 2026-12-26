@@ -175,6 +175,7 @@ static rt_err_t spi_chunk(struct aic_spi *port, const rt_uint8_t *tx, rt_uint8_t
 static rt_err_t spi_receive(struct aic_spi *port, rt_uint8_t *rx, rt_size_t len)
 {
     rt_ubase_t base = port->base;
+    const rt_uint8_t *buffer;
     rt_err_t ret;
 
     aic_write32(base + SPI_ISTS, FIFO_ERROR | DONE);
@@ -190,9 +191,19 @@ static rt_err_t spi_receive(struct aic_spi *port, rt_uint8_t *rx, rt_size_t len)
      * End-of-transfer requests drain the bytes below the watermark. */
     aic_write32(base + SPI_FCTL, RX_DMA | (FIFO_SIZE / 2));
     aic_write32(base + SPI_TCFG, port->control | DUMMY_FF | START);
-    ret = aic_spi_dma_finish(port->index, rx, len);
+    ret = aic_spi_dma_finish(port->index, &buffer, len);
     aic_write32(base + SPI_FCTL, 0);
-    return ret == RT_EOK ? spi_wait_done(base) : ret;
+    if (ret != RT_EOK)
+    {
+        return ret;
+    }
+    /* DMA completion alone does not rule out a controller FIFO error. */
+    ret = spi_wait_done(base);
+    if (ret == RT_EOK)
+    {
+        rt_memcpy(rx, buffer, len);
+    }
+    return ret;
 }
 #endif
 
