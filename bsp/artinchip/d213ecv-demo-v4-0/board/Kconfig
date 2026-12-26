@@ -175,4 +175,20 @@ config BSP_SPI_RX_DMA
         Reserve GPDMA channel 0 for SPI0 and channel 1 for SPI1 when
         the corresponding bus is enabled. Short transfers use the FIFO.
 
+config BSP_USING_GMAC0
+    bool "Enable GMAC0 with RTL8201F (RMII)"
+    depends on BSP_USING_GPIO && RT_USING_LWIP && !LWIP_NO_RX_THREAD
+    default n
+
+config BSP_GMAC0_MAC_SUFFIX
+    hex "Last three bytes of the locally administered MAC address"
+    depends on BSP_USING_GMAC0
+    range 0x000000 0xffffff
+    default 0x000001
+
+config BSP_GMAC0_RESET_PIN
+    string
+    depends on BSP_USING_GMAC0
+    default "PE.6"
+
 endmenu
