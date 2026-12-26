@@ -171,10 +171,25 @@ config BSP_USING_SPI0
     default n
 
 config BSP_USING_W25N01GV
-    bool "Register the W25N01GV boot NAND as read-only MTD"
+    bool "Register the W25N01GV boot NAND as MTD"
     depends on BSP_USING_SPI0
     select RT_USING_MTD_NAND
     default n
+
+config BSP_W25N01GV_FIRST_BLOCK
+    int "First writable NAND block (0 keeps the device read-only)"
+    depends on BSP_USING_W25N01GV
+    range 0 1023
+    default 0
+    help
+        Reserve a dedicated range in the bootloader partition map before
+        enabling writes. Block indices are absolute, in units of 128 KiB.
+
+config BSP_W25N01GV_LAST_BLOCK
+    int "Last writable NAND block (inclusive)"
+    depends on BSP_USING_W25N01GV && BSP_W25N01GV_FIRST_BLOCK > 0
+    range BSP_W25N01GV_FIRST_BLOCK 1023
+    default BSP_W25N01GV_FIRST_BLOCK
 
 config BSP_USING_SPI1
     bool "Enable SPI1 on PB.8-PB.11"

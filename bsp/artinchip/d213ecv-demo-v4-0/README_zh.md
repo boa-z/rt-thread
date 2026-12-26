@@ -162,7 +162,11 @@ I²C 和 CAN 使用 24 MHz APB1。I²C 支持 7 位地址、100 kHz、轮询收�
 
 SPI 和 SDMC 从 Bootloader 配置的 PLL_FRA0 或其 24 MHz 旁路计算分频。QSPI 控制器以标准单线 SPI 主机模式工作，支持 8 位、模式 0–3 和低电平有效的原生 CS0。挂载设备时使用 `PIN_NONE`。SPI1 与 UART5/6 共用引脚。启用接收 DMA 后，纯接收传输中完整的 64 字节块使用对应总线的 GPDMA 通道，短报文和尾部使用 FIFO。
 
-启用 SPI0 和 W25N01GV 后，驱动检查 JEDEC ID `ef aa 21`，将启动闪存注册为只读 MTD。使用 `rt_mtd_nand_read` 按物理页读取数据和 OOB，使用 `rt_mtd_nand_check_block` 检查坏块标记。每页包含 2048 字节数据和 64 字节 OOB，每块 64 页。调用方负责处理坏块。读取返回 `-RT_MTD_EECC_CORRECT` 时可以使用纠错后的数据，其他错误需丢弃本次读取的缓冲区内容。
+启用 SPI0 和 W25N01GV 后，驱动检查 JEDEC ID `ef aa 21`，将启动闪存注册为 MTD 设备。使用 `rt_mtd_nand_read` 按物理页读取数据和 OOB，使用 `rt_mtd_nand_check_block` 检查坏块标记。每页包含 2048 字节数据和 64 字节 OOB，每块 64 页。调用方负责处理坏块。读取返回 `-RT_MTD_EECC_CORRECT` 时可以使用纠错后的数据，其他错误需丢弃本次读取的缓冲区内容。
+
+默认配置 `BSP_W25N01GV_FIRST_BLOCK=0` 表示只读。启用写入前，在镜像分区表中预留按擦除块对齐的专用分区，再将 `BSP_W25N01GV_FIRST_BLOCK` 和 `BSP_W25N01GV_LAST_BLOCK` 设为该分区的物理起止块号，包含两端。驱动逐次检查擦写范围。启动、备份、NFTL 和 refresh 区域应位于该范围之外。Bootloader 交接时需启用缓冲读取模式和片内 ECC，关闭 OTP 模式并清除块保护位。驱动保留芯片的保护设置。
+
+在线程上下文中使用 `rt_mtd_nand_check_block` 检查坏块标记，使用 `rt_mtd_nand_erase_block` 擦除整块，再按物理页号递增顺序调用 `rt_mtd_nand_write`，每页一次写入 2048 字节。OOB 可传空指针和零长度，也可传 64 字节的完整缓冲区。用户数据仅可放在偏移 4–7、20–23、36–39 和 52–55，其余位置填 `0xff`。擦写失败后应先检查块状态再决定是否复用。应用负责分配和淘汰故障块。页搬移和永久标坏接口返回 `-RT_ENOSYS`。
 
 上电前插入 TF 卡。启用 SDMC1 后，板级配置将 `RT_MMCSD_STACK_SIZE` 下限设为 4096 字节，以满足 RV64 探卡时的栈需求。SDMC1 在启动时探测卡，通过 FIFO 读取短寄存器数据，扇区传输使用内部 DMA，支持 1 位和 4 位总线。启用 `RT_USING_DFS` 和 `RT_USING_DFS_ELMFAT` 后，可依次执行 `mount sd0 / elm`、`ls /` 和 `umount /` 访问已有 FAT 文件系统。
 
