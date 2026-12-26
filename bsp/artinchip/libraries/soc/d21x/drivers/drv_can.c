@@ -32,6 +32,7 @@
 #define STATUS_RX_READY (1U << 0)
 #define STATUS_TX_FREE  (1U << 2)
 #define STATUS_TX_OK    (1U << 3)
+#define STATUS_WARNING  (1U << 6)
 #define STATUS_BUS_OFF  (1U << 7)
 #define IRQ_RX          (1U << 0)
 #define IRQ_TX          (1U << 1)
@@ -126,6 +127,7 @@ static rt_err_t can_control(struct rt_can_device *can, int cmd, void *arg)
     rt_ubase_t value = (rt_ubase_t)arg;
     struct can_configure cfg = can->config;
     rt_uint32_t mask;
+    rt_uint32_t status;
     rt_uint32_t enabled;
     rt_base_t level;
 
@@ -176,6 +178,21 @@ static rt_err_t can_control(struct rt_can_device *can, int cmd, void *arg)
         level = rt_hw_interrupt_disable();
         can->status.rcverrcnt = aic_read32(base + CAN_RX_ERRORS);
         can->status.snderrcnt = aic_read32(base + CAN_TX_ERRORS);
+        /* Bus-off forces TEC back to 127, so CAN_STAT takes precedence
+         * over the passive threshold (D21x User Manual 11.6). */
+        status = aic_read32(base + CAN_STATUS);
+        if (status & STATUS_BUS_OFF)
+        {
+            can->status.errcode = BUSOFF;
+        }
+        else if (can->status.rcverrcnt >= 128 || can->status.snderrcnt >= 128)
+        {
+            can->status.errcode = ERRPASSIVE;
+        }
+        else
+        {
+            can->status.errcode = (status & STATUS_WARNING) ? ERRWARNING : NORMAL;
+        }
         *(struct rt_can_status *)arg = can->status;
         rt_hw_interrupt_enable(level);
         return RT_EOK;

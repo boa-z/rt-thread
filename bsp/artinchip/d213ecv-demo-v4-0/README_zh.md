@@ -152,6 +152,8 @@ ls "$stage"/*.img
 
 I²C 和 CAN 使用 24 MHz APB1。I²C 支持 7 位地址、100 kHz、轮询收发和同地址组合传输。将寄存器地址写入和数据读取放在一次 `rt_i2c_transfer` 中，最后一条消息产生 STOP。I²C3 与电阻触摸和 JTAG 共用引脚。CAN 使用单发送邮箱和全接收过滤，默认 500 kbit/s。以 `RT_DEVICE_FLAG_INT_RX | RT_DEVICE_FLAG_INT_TX` 打开设备，使用 `RT_CAN_CMD_START` 启动。支持经典 CAN 标准帧、扩展帧和远程帧，支持正常、监听及自测模式。
 
+使用 `RT_CAN_CMD_GET_STATUS` 读取收发错误计数和 `errcode`（`NORMAL`、`ERRWARNING`、`ERRPASSIVE` 或 `BUSOFF`）。总线离线后，排除接线或位速率故障，再调用 `rt_device_control(dev, RT_CAN_CMD_START, (void *)RT_TRUE)` 退出复位。控制器检测到 128 次连续 11 个隐性位后完成恢复，发送前请再次检查状态。
+
 依次执行 `adc probe adc0`、`adc enable 6`、`adc read 6`，按住不同按键重复读取，最后执行 `adc disable 6`。ADC v1 返回 12 位原始值，ADCIM 偏移校正处于旁路状态。PWM 依赖 1.2 GHz PLL_INT1。启用背光选项后，执行 `pwm probe pwm0`、`pwm set 3 50000 12500`、`pwm enable 3` 输出 20 kHz、25% 占空比波形，执行 `pwm disable 3` 关闭。更新参数会重启计数器。
 
 使用 `date 2026 12 25 12 00 00` 设置时间，执行 `date` 读取。RTC 保存 32 位无符号秒计数，启用 `RT_USING_ALARM` 可使用单次闹钟。选择软件 RTC 时由软件设备提供时间。看门狗超时单位为秒，`reboot` 使用看门狗复位。

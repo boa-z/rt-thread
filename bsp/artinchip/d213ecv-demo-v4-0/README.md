@@ -152,6 +152,8 @@ With the board powered off, fit the two-pin jumper J15 before using CAN or Ether
 
 I²C and CAN require APB1 at 24 MHz. The polling I²C master supports 7-bit addressing at 100 kHz. Submit a register write and read to the same address in one `rt_i2c_transfer` call for a repeated START and a final STOP. I²C3 shares pins with resistive touch and JTAG. Classic CAN uses one transmit mailbox and accepts all frames at 500 kbit/s by default. Open with `RT_DEVICE_FLAG_INT_RX | RT_DEVICE_FLAG_INT_TX` and issue `RT_CAN_CMD_START`. Normal, listen and self-test modes support standard, extended and remote frames.
 
+Use `RT_CAN_CMD_GET_STATUS` to read the error counters and `errcode` (`NORMAL`, `ERRWARNING`, `ERRPASSIVE` or `BUSOFF`). After bus-off, correct the wiring or bit rate and call `rt_device_control(dev, RT_CAN_CMD_START, (void *)RT_TRUE)` to leave reset. The controller must observe 128 occurrences of 11 consecutive recessive bits to recover. Check the status again before transmitting.
+
 Run `adc probe adc0`, `adc enable 6` and `adc read 6`. Repeat the read while pressing different keys and finish with `adc disable 6`. ADC v1 returns raw 12-bit samples with ADCIM offset correction bypassed. PWM requires PLL_INT1 at 1.2 GHz. With the backlight option enabled, run `pwm probe pwm0`, `pwm set 3 50000 12500` and `pwm enable 3` for 20 kHz at 25% duty. Run `pwm disable 3` to stop. Parameter changes restart the counter.
 
 Set the clock with `date 2026 12 25 12 00 00` and read it with `date`. The RTC stores unsigned 32-bit seconds and supports a one-shot alarm with `RT_USING_ALARM`. The software RTC takes precedence when selected. Watchdog timeouts use seconds. The `reboot` command resets the board through the watchdog.
