@@ -265,7 +265,6 @@ static rt_err_t sdmc_command(struct rt_mmcsd_cmd *cmd, struct rt_mmcsd_data *dat
     }
     if (data)
     {
-        data->bytes_xfered = 0;
         ret = sdmc_prepare(data);
         if (ret != RT_EOK)
         {
@@ -347,18 +346,7 @@ static rt_err_t sdmc_finish_dma(struct rt_mmcsd_data *data, rt_size_t len)
 static rt_err_t sdmc_finish(struct rt_mmcsd_data *data)
 {
     rt_size_t len = data->blks * data->blksize;
-    rt_err_t ret = sdmc_use_fifo(data) ? sdmc_read_fifo(len) : sdmc_finish_dma(data, len);
-
-    if (ret != RT_EOK)
-    {
-        return ret;
-    }
-    if (data->flags & DATA_DIR_READ)
-    {
-        rt_memcpy(data->buf, bounce, len);
-    }
-    data->bytes_xfered = len;
-    return RT_EOK;
+    return sdmc_use_fifo(data) ? sdmc_read_fifo(len) : sdmc_finish_dma(data, len);
 }
 
 static void sdmc_request(struct rt_mmcsd_host *host, struct rt_mmcsd_req *req)
@@ -366,6 +354,10 @@ static void sdmc_request(struct rt_mmcsd_host *host, struct rt_mmcsd_req *req)
     struct rt_mmcsd_data *data = req->data;
     rt_err_t ret = clock_error;
 
+    if (req->stop)
+    {
+        req->stop->err = RT_EOK;
+    }
     if (!ret && req->sbc)
     {
         req->sbc->err = sdmc_command(req->sbc, RT_NULL);
@@ -382,14 +374,24 @@ static void sdmc_request(struct rt_mmcsd_host *host, struct rt_mmcsd_req *req)
         {
             ret = sdmc_finish(data);
         }
-        data->err = ret;
         if (req->stop && !req->cmd->err)
         {
             req->stop->err = sdmc_command(req->stop, RT_NULL);
+            if (!ret)
+            {
+                ret = req->stop->err;
+            }
         }
-        if (sdmc_reset(RESET_DMA | RESET_FIFO) != RT_EOK)
+        if (sdmc_reset(RESET_DMA | RESET_FIFO) != RT_EOK && !ret)
         {
-            data->err = -RT_ETIMEOUT;
+            ret = -RT_ETIMEOUT;
+        }
+        /* Publish the bounce buffer only after CMD12 and IDMA teardown. */
+        data->err = ret;
+        data->bytes_xfered = ret ? 0 : data->blks * data->blksize;
+        if (!ret && (data->flags & DATA_DIR_READ))
+        {
+            rt_memcpy(data->buf, bounce, data->bytes_xfered);
         }
     }
     mmcsd_req_complete(host);
