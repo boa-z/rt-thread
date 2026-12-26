@@ -21,6 +21,7 @@
 #define UART_DLL 0x00
 #define UART_DLH 0x04
 #define UART_IER 0x04
+#define UART_IIR 0x08
 #define UART_FCR 0x08
 #define UART_LCR 0x0C
 #define UART_MCR 0x10
@@ -29,6 +30,10 @@
 
 /* Interrupt enable register */
 #define UART_IER_RDA 0x01
+
+/* Interrupt identity register */
+#define UART_IIR_ID_MASK 0x0f
+#define UART_IIR_BUSY    0x07
 
 /* Line status register */
 #define UART_LSR_DR   0x01
