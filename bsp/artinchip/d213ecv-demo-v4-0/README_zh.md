@@ -154,17 +154,17 @@ I²C 和 CAN 使用 24 MHz APB1。I²C 支持 7 位地址、100 kHz、轮询收�
 
 使用 `RT_CAN_CMD_GET_STATUS` 读取收发错误计数和 `errcode`（`NORMAL`、`ERRWARNING`、`ERRPASSIVE` 或 `BUSOFF`）。总线离线后，排除接线或位速率故障，再调用 `rt_device_control(dev, RT_CAN_CMD_START, (void *)RT_TRUE)` 退出复位。控制器检测到 128 次连续 11 个隐性位后完成恢复，发送前请再次检查状态。
 
-依次执行 `adc probe adc0`、`adc enable 6`、`adc read 6`，按住不同按键重复读取，最后执行 `adc disable 6`。ADC v1 返回 12 位原始值，ADCIM 偏移校正处于旁路状态。PWM 依赖 1.2 GHz PLL_INT1。启用背光选项后，执行 `pwm probe pwm0`、`pwm set 3 50000 12500`、`pwm enable 3` 输出 20 kHz、25% 占空比波形，执行 `pwm disable 3` 关闭。更新参数会重启计数器。
+依次执行 `adc probe adc0`、`adc enable 6`、`adc read 6`，按住不同按键重复读取，最后执行 `adc disable 6`。ADC v1 返回 12 位原始值，ADCIM 偏移校正处于旁路状态。PWM 依赖 1.2 GHz PLL_INT1。启用背光选项后，执行 `pwm probe pwm0`、`pwm set 3 50000 12500`、`pwm enable 3` 输出 20 kHz、25% 占空比波形，执行 `pwm disable 3` 关闭。更新参数会重启计数器。`rt_pwm_get` 返回按计数器时钟周期向下取整后的周期和脉宽。
 
-使用 `date 2026 12 25 12 00 00` 设置时间，执行 `date` 读取。RTC 保存 32 位无符号秒计数，启用 `RT_USING_ALARM` 可使用单次闹钟。选择软件 RTC 时由软件设备提供时间。看门狗超时单位为秒，`reboot` 使用看门狗复位。
+使用 `date 2026 12 25 12 00 00` 设置时间，执行 `date` 读取。RTC 保存 32 位无符号秒计数，启用 `RT_USING_ALARM` 可使用单次闹钟。选择软件 RTC 时由软件设备提供时间。看门狗超时单位为秒。寄存器写保护生效时，修改超时、启动和停止请求均返回 `-RT_EBUSY`。`reboot` 使用看门狗复位。
 
 ## 存储与网络
 
 SPI 和 SDMC 从 Bootloader 配置的 PLL_FRA0 或其 24 MHz 旁路计算分频。QSPI 控制器以标准单线 SPI 主机模式工作，支持 8 位、模式 0–3 和低电平有效的原生 CS0。挂载设备时使用 `PIN_NONE`。SPI1 与 UART5/6 共用引脚。启用接收 DMA 后，纯接收传输中完整的 64 字节块使用对应总线的 GPDMA 通道，短报文和尾部使用 FIFO。
 
-启用 SPI0 和 W25N01GV 后，驱动检查 JEDEC ID `ef aa 21`，将启动闪存注册为只读 MTD。使用 `rt_mtd_nand_read` 按物理页读取数据和 OOB，使用 `rt_mtd_nand_check_block` 检查坏块标记。每页包含 2048 字节数据和 64 字节 OOB，每块 64 页。调用方负责处理坏块。
+启用 SPI0 和 W25N01GV 后，驱动检查 JEDEC ID `ef aa 21`，将启动闪存注册为只读 MTD。使用 `rt_mtd_nand_read` 按物理页读取数据和 OOB，使用 `rt_mtd_nand_check_block` 检查坏块标记。每页包含 2048 字节数据和 64 字节 OOB，每块 64 页。调用方负责处理坏块。读取返回 `-RT_MTD_EECC_CORRECT` 时可以使用纠错后的数据，其他错误需丢弃本次读取的缓冲区内容。
 
-上电前插入 TF 卡。SDMC1 在启动时探测卡，通过 FIFO 读取短寄存器数据，扇区传输使用内部 DMA，支持 1 位和 4 位总线。启用 `RT_USING_DFS` 和 `RT_USING_DFS_ELMFAT` 后，可依次执行 `mount sd0 / elm`、`ls /` 和 `umount /` 访问已有 FAT 文件系统。
+上电前插入 TF 卡。启用 SDMC1 后，板级配置将 `RT_MMCSD_STACK_SIZE` 下限设为 4096 字节，以满足 RV64 探卡时的栈需求。SDMC1 在启动时探测卡，通过 FIFO 读取短寄存器数据，扇区传输使用内部 DMA，支持 1 位和 4 位总线。启用 `RT_USING_DFS` 和 `RT_USING_DFS_ELMFAT` 后，可依次执行 `mount sd0 / elm`、`ls /` 和 `umount /` 访问已有 FAT 文件系统。
 
 GMAC0 需要 GPIO、lwIP 和以太网接收线程。PLL_INT1 应为 1.2 GHz，PE.10 输出 25 MHz，PE.6 复位地址为 1 的 RTL8201F。默认本地 MAC 地址为 `02:d2:13:00:00:01`，同一网络内每块板需设置不同的 `BSP_GMAC0_MAC_SUFFIX`。启用 NETDEV、DHCP 和 ping 后，连接网线，执行 `ifconfig` 查看地址，再执行 `ping <网关地址> e0 3`。
 
