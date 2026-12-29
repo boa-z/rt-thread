@@ -121,9 +121,3 @@ rt_hw_resume_kernel:
     csrw    CSR_SCRATCH, zero
 #endif
     XRET
-
-    .align 2
-    .weak fast_irq_vectors
-START_POINT(fast_irq_vectors)
-    j   system_vectors
-START_POINT_END(fast_irq_vectors)

@@ -111,7 +111,17 @@ struct riscv_clic
 #endif
 };
 
-extern void fast_irq_vectors(void);
+#if defined(PIC_DISABLE_DM) && defined(RISCV_CLIC_USE_COMMON_VECTORS)
+extern void system_vectors(void);
+
+/* xtvt indexes XLEN-sized addresses, not the instructions used by xtvec. */
+static void (*const fast_irq_vectors[MAX_HANDLERS])(void) rt_align(64) =
+{
+    [0 ... MAX_HANDLERS - 1] = system_vectors,
+};
+#else
+extern void fast_irq_vectors(void) __attribute__((weak));
+#endif
 
 static void riscv_clic_set_mintthresh(struct riscv_clic *clic, rt_uint32_t mintthresh)
 {
@@ -299,6 +309,15 @@ static struct riscv_clic *riscv_clic_common_init(rt_ubase_t clic_base, rt_size_t
 
     /* cliccfg bit 0 advertises SHV capability; it does not enable SHV. */
     clic->shv = rt_bitmap_test_bit(&clic->quirks, CLIC_QUIRK_SHV);
+#if defined(PIC_DISABLE_DM) && defined(RISCV_CLIC_USE_COMMON_VECTORS)
+    if (clic->shv && clic->irqs_count > MAX_HANDLERS)
+#else
+    if (clic->shv && (!fast_irq_vectors || ((rt_ubase_t)&fast_irq_vectors & 63)))
+#endif
+    {
+        LOG_W("Invalid CLIC vector table, using non-vectored interrupts");
+        clic->shv = RT_FALSE;
+    }
 
     LOG_D("Version %d.%d, %d IRQs implemented",
             CLIC_INFO_VERSION_ARCH(value), CLIC_INFO_VERSION_IMPL(value),
