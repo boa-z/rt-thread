@@ -344,6 +344,11 @@ void rt_hw_trap(struct rt_hw_stack_frame *regs)
 
     _irq_done:
         rt_interrupt_leave();
+#if !defined(RT_USING_DM) && defined(INTC_TYPE) && INTC_TYPE == INTC_TYPE_CLIC
+        /* A nested trap overwrites xcause.MPIL. Restore this frame's return
+         * level before either the scheduler or the trap exit executes xRET. */
+        csr_write(CSR_CAUSE, regs->xcause);
+#endif
     }
     /* Execption */
     else

@@ -107,6 +107,10 @@ _interrupt_exit:
     j       2f
 1:
     csrw    CSR_SCRATCH, zero
+#ifndef RT_USING_SMP
+    /* Only the outermost frame belongs to the interrupted thread. */
+    j       _resume_execution
+#endif
 2:
 #endif
 #ifdef RT_USING_SMP
