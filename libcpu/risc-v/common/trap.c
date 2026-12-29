@@ -323,6 +323,7 @@ void rt_hw_trap(struct rt_hw_stack_frame *regs)
 
 _dispatch_irq:
 #endif
+
         rt_interrupt_enter();
 
         xcause &= ~CAUSE_IRQ_FLAG;
@@ -356,20 +357,18 @@ _dispatch_irq:
 
     _irq_done:
         rt_interrupt_leave();
-#if !defined(RT_USING_DM) && defined(INTC_TYPE) && INTC_TYPE == INTC_TYPE_CLIC
-        /* A nested trap overwrites xcause.MPIL. Restore this frame's return
-         * level before either the scheduler or the trap exit executes xRET. */
-        csr_write(CSR_CAUSE, regs->xcause);
 #ifdef RISCV_CLIC_MNXTI_BUDGET
-        /* CSRRCI claims a pending non-vector interrupt above MPIL with
-         * MIE clear. Never claim work we cannot dispatch before xRET. */
-        if (--remaining && !rt_thread_switch_interrupt_flag &&
-                csr_read_clear(CSR_MNXTI, SR_MIE))
+        if (--remaining && !rt_thread_switch_interrupt_flag)
         {
-            xcause = csr_read(CSR_CAUSE);
-            goto _dispatch_irq;
+            /* mnxti arbitrates against MPIL before the trap return path
+             * runs. Use this frame's level even after a nested interrupt. */
+            csr_write(CSR_CAUSE, regs->xcause);
+            if (csr_read_clear(CSR_MNXTI, SR_MIE))
+            {
+                xcause = csr_read(CSR_CAUSE);
+                goto _dispatch_irq;
+            }
         }
-#endif
 #endif
     }
     /* Execption */

@@ -153,8 +153,9 @@ thead_e907_prepare_clic(platform_get_clic_base());
 csr_set(CSR_TVEC, 3);
 rt_hw_interrupt_init();
 riscv_timer_init();
-rt_hw_interrupt_umask(RV_IRQ_TIMER);
 ```
+
+Check that the timer source is enabled in the CLIC before enabling global interrupts. On ports where `riscv_timer_init()` only sets `mie.MTIE`, call `rt_hw_interrupt_umask(RV_IRQ_TIMER)` after timer setup.
 
 The E907 helper disables speculative IPUSH and automatic stack swapping. The common trap entry saves the full exception frame on the interrupted stack and uses `mscratch` for the IRQ stack. To permit nesting, configure distinct interrupt levels and explicitly enable interrupts only around reentrant handler code. Disable interrupts again before returning. On UP, use a dedicated IRQ stack for nested handlers that wake threads.
 
