@@ -142,10 +142,25 @@ overrides the timer and IPI implementations; PLIC or CLIC MMIO is required when
 the corresponding non-DM interrupt backend is selected. In a no-MMU build,
 these addresses are used through an explicit identity mapping.
 
-For CLIC, implement `platform_get_clic_base()`,
-`platform_get_clic_size()` and optionally `platform_get_clic_quirks()`. The
-common driver uses direct mode by default. Return `RISCV_CLIC_QUIRK_SHV` only
-when the BSP supplies a valid hardware vector table through `fast_irq_vectors`.
+For CLIC, implement `platform_get_clic_base()`, `platform_get_clic_size()` and optionally `platform_get_clic_quirks()`. Startup installs the aligned trap base. The BSP selects the platform's `mtvec.MODE` and masks inherited sources it owns before `rt_hw_interrupt_init()` changes trigger attributes. The non-DM mask API needs an initialized controller. Keep global interrupts disabled until the stack, table and handlers are ready.
+
+For example, a machine-mode E907 BSP with exclusive access to the local CLIC can set `VENDOR = 't-head'` in `rtconfig.py` and use this sequence after clock setup:
+
+```c
+#include <e907.h>
+
+thead_e907_prepare_clic(platform_get_clic_base());
+csr_set(CSR_TVEC, 3);
+rt_hw_interrupt_init();
+riscv_timer_init();
+rt_hw_interrupt_umask(RV_IRQ_TIMER);
+```
+
+The E907 helper disables speculative IPUSH and automatic stack swapping. The common trap entry saves the full exception frame on the interrupted stack and uses `mscratch` for the IRQ stack. To permit nesting, configure distinct interrupt levels and explicitly enable interrupts only around reentrant handler code. Disable interrupts again before returning. On UP, use a dedicated IRQ stack for nested handlers that wake threads.
+
+* **Non-vectored delivery** is the default. Clear edge pending state in the handler when hardware does not acknowledge it on entry. Level sources must be deasserted at the device.
+* **Selective hardware vectoring** requires a core with SHV support. Return `RISCV_CLIC_QUIRK_SHV` and define `RISCV_CLIC_USE_COMMON_VECTORS` in `board.h` to route all sources through the common trap entry. Set `MAX_HANDLERS` large enough for the entire controller. Alternatively, supply a 64-byte aligned `fast_irq_vectors` table containing an XLEN-sized handler address for each source. The BSP must ensure that the table is readable by hardware and meets any stronger alignment requirement. A missing or misaligned external table or an undersized common table falls back to non-vectored delivery.
+* **Non-vectored batching** is optional on single-hart M-mode ports implementing the CLIC `mnxti` claim operation. Define `RISCV_CLIC_MNXTI_BUDGET` in `board.h` to bound the total number of dispatches per trap, including the first. After each handler, `csrrci` can claim another pending source above the interrupted level while keeping MIE clear. A pending thread switch stops batching. The register read has side effects. Enable this only where the selected sources tolerate hardware acknowledgement of subsequent edges.
 
 Use the mapping macros instead of assuming local and external vectors share a
 number space:
