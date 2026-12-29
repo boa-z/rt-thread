@@ -29,6 +29,14 @@
 #define DBG_LVL DBG_INFO
 #include <rtdbg.h>
 
+#ifdef RISCV_CLIC_MNXTI_BUDGET
+#if defined(RT_USING_DM) || defined(RT_USING_SMP) || !defined(ARCH_RISCV_M_MODE) || \
+    !defined(INTC_TYPE) || INTC_TYPE != INTC_TYPE_CLIC || RISCV_CLIC_MNXTI_BUDGET < 1
+#error "CLIC mnxti batching requires a positive budget and a non-DM M-mode UP CLIC"
+#endif
+extern volatile rt_ubase_t rt_thread_switch_interrupt_flag;
+#endif
+
 #ifdef RT_USING_FINSH
 extern long list_thread(void);
 #endif
@@ -310,7 +318,11 @@ void rt_hw_trap(struct rt_hw_stack_frame *regs)
     if (xcause & CAUSE_IRQ_FLAG)
     {
         rt_ubase_t cause;
+#ifdef RISCV_CLIC_MNXTI_BUDGET
+        rt_ubase_t remaining = RISCV_CLIC_MNXTI_BUDGET;
 
+_dispatch_irq:
+#endif
         rt_interrupt_enter();
 
         xcause &= ~CAUSE_IRQ_FLAG;
@@ -348,6 +360,16 @@ void rt_hw_trap(struct rt_hw_stack_frame *regs)
         /* A nested trap overwrites xcause.MPIL. Restore this frame's return
          * level before either the scheduler or the trap exit executes xRET. */
         csr_write(CSR_CAUSE, regs->xcause);
+#ifdef RISCV_CLIC_MNXTI_BUDGET
+        /* CSRRCI claims a pending non-vector interrupt above MPIL with
+         * MIE clear. Never claim work we cannot dispatch before xRET. */
+        if (--remaining && !rt_thread_switch_interrupt_flag &&
+                csr_read_clear(CSR_MNXTI, SR_MIE))
+        {
+            xcause = csr_read(CSR_CAUSE);
+            goto _dispatch_irq;
+        }
+#endif
 #endif
     }
     /* Execption */
