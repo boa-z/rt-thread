@@ -113,7 +113,11 @@
     REG_S   x30, 31 * SZREG(sp)
     REG_S   x31, 32 * SZREG(sp)
 #endif /* !ARCH_RISCV_32E */
+#ifdef ARCH_RISCV_USING_IRQ_STACK
+    addi    t0, sp, CTX_ALL_REG_NR * SZREG
+#else
     csrr    t0, CSR_SCRATCH
+#endif
     REG_S   t0, FRAME_OFF_SP(sp)
 
 #ifdef ARCH_RISCV_FPU

@@ -21,39 +21,14 @@
     .align 6
 START_POINT(system_vectors)
 #ifdef ARCH_RISCV_USING_IRQ_STACK
-    /*
-     * Keep the exception frame on the interrupted stack so the scheduler can
-     * store it in the thread TCB. Only C-level trap handling uses the IRQ
-     * stack. A zero xscratch means that a nested trap is already on it.
-     */
-    csrrw   sp, CSR_SCRATCH, sp
-    beqz    sp, _irq_stack_nested
-
-    /* Recover the interrupted SP without losing the original t0 and t1. */
-    addi    sp, sp, -(2 * SZREG)
-    REG_S   t0, 0 * SZREG(sp)
-    REG_S   t1, 1 * SZREG(sp)
-    mv      t1, sp
-    csrr    t0, CSR_SCRATCH
-    mv      sp, t0
-    REG_L   t0, 0 * SZREG(t1)
-    REG_L   t1, 1 * SZREG(t1)
-    csrw    CSR_SCRATCH, sp
-
+    /* The frame stays on the interrupted stack. Once s0 and s1 have been
+     * saved, take the per-hart stack top directly from xscratch. A nested
+     * trap finds zero and continues below the current IRQ stack frame. */
     SAVE_ALL
     mv      s0, sp
-    li      s1, 1
-    call    riscv_irq_stack_top
-    mv      sp, a0
-    csrw    CSR_SCRATCH, zero
-    j       _context_saved
-
-_irq_stack_nested:
-    csrr    sp, CSR_SCRATCH
-    SAVE_ALL
-    mv      s0, sp
-    mv      s1, zero
-    csrw    CSR_SCRATCH, zero
+    csrrw   s1, CSR_SCRATCH, zero
+    beqz    s1, _context_saved
+    mv      sp, s1
 #else
     /* Distingush exception from kernel or user */
     csrrw   sp, CSR_SCRATCH, sp
@@ -99,19 +74,12 @@ _handle_interrupt_and_exception:
 
 _interrupt_exit:
 #ifdef ARCH_RISCV_USING_IRQ_STACK
-    /* Restore the exception stack before invoking the scheduler. */
     mv      sp, s0
-    beqz    s1, 1f
-    call    riscv_irq_stack_top
-    csrw    CSR_SCRATCH, a0
-    j       2f
-1:
-    csrw    CSR_SCRATCH, zero
+    csrw    CSR_SCRATCH, s1
 #ifndef RT_USING_SMP
     /* Only the outermost frame belongs to the interrupted thread. */
-    j       _resume_execution
+    beqz    s1, _resume_execution
 #endif
-2:
 #endif
 #ifdef RT_USING_SMP
     mv      a0, sp
