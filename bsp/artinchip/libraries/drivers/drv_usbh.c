@@ -14,11 +14,11 @@
 #include "aic_dma_cache.h"
 
 #ifdef BSP_USING_USBH0
-#define USB_PORT      0U
-#define SYSCFG_USB0   0x1800040cUL
-#define USB_DRD_MODE  (1U << 0)
+#define USB_PORT     0U
+#define SYSCFG_USB0  0x1800040cUL
+#define USB_DRD_MODE (1U << 0)
 #else
-#define USB_PORT      1U
+#define USB_PORT 1U
 #endif
 #define USBH_BASE     (0x10210000UL + USB_PORT * 0x10000UL)
 #define USBH_IRQ      AIC_IRQ_VECTOR(35 + 2 * USB_PORT)

@@ -8,7 +8,7 @@
 #include "board.h"
 #include "aic_dma_cache.h"
 
-/* D21x User Manual 9.1.5. One opaque UI rectangle, continuous scanout. */
+/* D13x and D21x display engine. One opaque UI rectangle, continuous scanout. */
 #define DE_BASE       0x18a00000UL
 #define DE_UPDATE     (DE_BASE + 0x008)
 #define UI_CTRL       (DE_BASE + 0x0a0)
@@ -32,10 +32,15 @@
 #define FRAME_SIZE    ((LCD_HEIGHT << 16) | LCD_WIDTH)
 #define PITCH         (LCD_WIDTH * sizeof(rt_uint16_t))
 
-/* D21x User Manual 9.5.5, VESA-24 with the default lane order. */
-#define LVDS_CTRL  0x18810000UL
-#define LVDS_PHY1  (LVDS_CTRL + 0x34)
-#define LINK1      (1U << 4)
+/* D13x 10.5.5 and D21x 9.5.5, VESA-24 with the default lane order. */
+#define LVDS_CTRL 0x18810000UL
+#ifdef BSP_USING_LVDS0
+#define LVDS_PHY  (LVDS_CTRL + 0x30)
+#define LVDS_LINK 0U
+#else
+#define LVDS_PHY  (LVDS_CTRL + 0x34)
+#define LVDS_LINK (1U << 4)
+#endif
 #define FRAME_SYNC (1U << 1)
 #define PHY_BIAS   (1U << 7)
 #define PHY_LDO    (1U << 6)
@@ -50,6 +55,9 @@ typedef rt_uint16_t lcd_frame_t[LCD_HEIGHT][LCD_WIDTH];
 rt_align(AIC_CACHE_LINE) static lcd_frame_t frames[FRAME_COUNT];
 static rt_uint16_t (*pixels)[LCD_WIDTH] = frames[0];
 static struct rt_device lcd;
+#ifdef BSP_LCD_ENABLE_PIN
+static rt_base_t panel_enable;
+#endif
 
 static rt_err_t lcd_update(const struct rt_device_rect_info *rect)
 {
@@ -81,6 +89,12 @@ static rt_err_t lcd_control(rt_device_t device, int cmd, void *args)
 
     switch (cmd)
     {
+#ifdef BSP_LCD_ENABLE_PIN
+    case RTGRAPHIC_CTRL_POWERON:
+    case RTGRAPHIC_CTRL_POWEROFF:
+        rt_pin_write(panel_enable, cmd == RTGRAPHIC_CTRL_POWERON ? PIN_HIGH : PIN_LOW);
+        return RT_EOK;
+#endif
     case RTGRAPHIC_CTRL_GET_INFO:
         if (!info)
         {
@@ -135,7 +149,18 @@ static const struct rt_device_ops lcd_ops = {
 
 static int aic_lcd_init(void)
 {
-    rt_err_t ret = aic_lvds_clock_enable();
+    rt_err_t ret;
+
+#ifdef BSP_LCD_ENABLE_PIN
+    panel_enable = rt_pin_get(BSP_LCD_ENABLE_PIN);
+    if (panel_enable < 0)
+    {
+        return -RT_EINVAL;
+    }
+    rt_pin_write(panel_enable, PIN_LOW);
+    rt_pin_mode(panel_enable, PIN_MODE_OUTPUT);
+#endif
+    ret = aic_lvds_clock_enable();
     if (ret != RT_EOK)
     {
         return ret;
@@ -169,9 +194,12 @@ static int aic_lcd_init(void)
     {
         return ret;
     }
-    aic_write32(LVDS_PHY1, aic_read32(LVDS_PHY1) | PHY_BIAS | PHY_LDO);
-    aic_write32(LVDS_CTRL, LINK1 | FRAME_SYNC | 1U);
+    aic_write32(LVDS_PHY, aic_read32(LVDS_PHY) | PHY_BIAS | PHY_LDO);
+    aic_write32(LVDS_CTRL, LVDS_LINK | FRAME_SYNC | 1U);
     aic_write32(TIMING_CTRL, 1);
+#ifdef BSP_LCD_ENABLE_PIN
+    rt_pin_write(panel_enable, PIN_HIGH);
+#endif
     return RT_EOK;
 }
 INIT_DEVICE_EXPORT(aic_lcd_init);

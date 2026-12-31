@@ -127,7 +127,7 @@ static int gpdma_init(void)
     mask |= IRQ_MASK(2);
 #endif
     /* The BSP owns the shared IRQ. Mask stale loader notifications before
-     * enabling the PLIC, and stop only channels reserved by this build.
+     * unmasking the interrupt, and stop only channels reserved by this build.
      * Each start checks for idle before publishing its descriptor. */
     aic_write32(IRQ_ENABLE, 0);
     for (rt_uint32_t i = 0; i < DMA_CHANNEL_COUNT; i++)

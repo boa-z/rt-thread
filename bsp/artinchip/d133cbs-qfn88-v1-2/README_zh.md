@@ -42,6 +42,8 @@ SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认
 | `BSP_USING_SDMC1` | PC0–5，启动前插入 TF 卡 |
 | `BSP_USING_GMAC0` | 可选 RMII 网口 e0，PE0–10，需安装地址为 1 的 RTL8201F。PE6 复位，PE10 输出 25 MHz，PE3 输入 50 MHz。启用 GPIO、lwIP 和接收线程，关闭 UART3–7。每块板需设置唯一的 BSP_GMAC0_MAC_SUFFIX。 |
 | `BSP_USING_USBH0` | PU0/PU1 高速 USB0 主机。先启用 CherryUSB Host 并选择 ehci_custom。主机模式在启动后占用下载口，请先断开电脑并使用有合适 VBUS 供电的主机转接器。直连低速或全速设备需要 OHCI。 |
+| `BSP_USING_AUDIO` | PE12 输出 DSPK1，PD10 低电平开启功放。sound0 支持有符号 16 位双声道，标称采样率为 8、12、16、24、32、48 kHz。D13x 使用 PLL_INT1 / 49，实际采样率约低 0.35%，占用 GPDMA 通道 2。 |
+| `BSP_USING_LVDS0` | PD18–27 单链路 VESA-24，1024×600，像素时钟 52 MHz，PE13 高电平启用背光。占用 PLL_FRA2，每帧 RGB565 消耗 1200 KiB PSRAM。启用 `BSP_LCD_DOUBLE_BUFFER` 可翻页，复用旧帧前需等待 VSYNC。 |
 | `BSP_USING_GE` | `aic_ge_rgb565` 填充与复制，每行独占完整的 32 字节缓存行 |
 
 ## 启动和中断交接

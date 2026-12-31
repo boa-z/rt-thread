@@ -48,39 +48,6 @@ static void aic_uart_clock_enable(rt_uint32_t index)
 }
 #endif
 
-#if defined(BSP_USING_AUDIO) || defined(BSP_USING_LVDS1)
-/* D21x User Manual 7.1, PLL configuration sequence. Keep the output
- * on OSC24M until the analog circuit has had 200 us to settle. D21x
- * Luban-Lite and Linux both use this delay for the v1.0 CMU. */
-static rt_err_t aic_pll_start(rt_ubase_t pll, rt_uint32_t factors, rt_uint32_t frac, rt_uint32_t sdm)
-{
-    rt_uint32_t value = aic_read32(pll) & ~AIC_CMU_PLL_OUT;
-    rt_uint32_t actual;
-
-    aic_write32(pll, value);
-    aic_write32(pll, value & ~(AIC_CMU_PLL_ENABLE | AIC_CMU_PLL_SYS_OUT));
-    aic_write32(pll, factors);
-    aic_write32(pll + AIC_CMU_PLL_CFG_OFFSET, frac);
-    aic_write32(pll + AIC_CMU_PLL_SDM_OFFSET, sdm);
-    value = factors | AIC_CMU_PLL_ENABLE;
-    aic_write32(pll, value);
-    rt_hw_us_delay(200);
-    value |= AIC_CMU_PLL_SYS_OUT;
-    aic_write32(pll, value);
-    value |= AIC_CMU_PLL_OUT;
-    aic_write32(pll, value);
-    actual = aic_read32(pll);
-    if ((actual & ~AIC_CMU_PLL_LOCK) != value)
-    {
-        rt_kprintf("CMU PLL 0x%x: wrote %08x, read %08x\n",
-                   (unsigned int)(pll - AIC_CMU_BASE), value, actual);
-        aic_write32(pll, factors);
-        return -RT_EIO;
-    }
-    return RT_EOK;
-}
-#endif
-
 #ifdef BSP_USING_AUDIO
 rt_err_t aic_audio_clock_enable(void)
 {
@@ -95,37 +62,12 @@ rt_err_t aic_audio_clock_enable(void)
     aic_write32(audio, 19U);
     value = AIC_CMU_PLL_REG_GATE | (8U << 24) | AIC_CMU_PLL_USE_M |
             (80U << 8) | (1U << 4) | 1U;
-    if (aic_pll_start(pll, value, frac, sdm) != RT_EOK)
+    rt_err_t ret = aic_pll_start(pll, value, frac, sdm);
+    if (ret != RT_EOK)
     {
-        return -RT_EIO;
+        return ret;
     }
     aic_cmu_enable(audio, AIC_CMU_BUS_GATE | AIC_CMU_MODULE_GATE);
-    return RT_EOK;
-}
-#endif
-
-#ifdef BSP_USING_LVDS1
-rt_err_t aic_lvds_clock_enable(void)
-{
-    rt_ubase_t pll = AIC_CMU_BASE + AIC_CMU_PLL_FRA2_GEN;
-    rt_uint32_t gates = AIC_CMU_BUS_GATE | AIC_CMU_MODULE_GATE;
-    rt_uint32_t value;
-
-    /* Hold both consumers in reset while changing the display PLL. */
-    aic_write32(AIC_CMU_BASE + AIC_CMU_LVDS_REG, gates);
-    aic_write32(AIC_CMU_BASE + AIC_CMU_DE_REG, gates | 5U);
-    /* D21x manual 7.1.5.5. Default ICP, P=1, N=90, M=2 give
-     * 24 MHz / 2 * 91 = 1092 MHz VCO and 364 MHz LVDS serial clock. */
-    value = AIC_CMU_PLL_REG_GATE | (8U << 24) | AIC_CMU_PLL_USE_M |
-            (90U << 8) | (2U << 4) | 1U;
-    if (aic_pll_start(pll, value, 0, 0) != RT_EOK)
-    {
-        return -RT_EIO;
-    }
-    /* SCLK / 7 = 52 MHz pixels, PLL_INT1 / 6 = 200 MHz DE. */
-    aic_write32(AIC_CMU_BASE + AIC_CMU_DISP_REG, 6U << 4);
-    aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_DE_REG, gates);
-    aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_LVDS_REG, gates);
     return RT_EOK;
 }
 #endif

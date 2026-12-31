@@ -65,11 +65,20 @@ void aic_pinmux_init(void)
     mux_pin(0, 4, 4, AIC_GPIO_PIN_PULL_NONE);
     mux_pin(0, 5, 4, AIC_GPIO_PIN_PULL_NONE);
 #endif
+#ifdef BSP_USING_AUDIO
+    mux_pin(4, 12, 5, AIC_GPIO_PIN_PULL_NONE);
+#endif
 #ifdef BSP_USING_PWM
     mux_pin(3, 7, 4, AIC_GPIO_PIN_PULL_NONE);
 #endif
 #if defined(BSP_USING_GPAI) && defined(RT_USING_ADC_V1)
     mux_pin(0, BSP_GPAI_CHANNEL, 2, AIC_GPIO_PIN_PULL_NONE);
+#endif
+#ifdef BSP_USING_LVDS0
+    for (int pin = 18; pin <= 27; pin++)
+    {
+        mux_pin(3, pin, 3, AIC_GPIO_PIN_PULL_NONE);
+    }
 #endif
 #ifdef BSP_USING_USBH0
     /* PU.0 and PU.1 are in pin controller bank O, outside GPIO A-E. */

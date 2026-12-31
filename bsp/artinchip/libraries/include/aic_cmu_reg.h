@@ -73,6 +73,7 @@
 /* UART function clock divider field, bits [4:0]. */
 #define AIC_CMU_UART_DIV_MASK 0x1FU
 
+rt_err_t aic_pll_start(rt_ubase_t pll, rt_uint32_t factors, rt_uint32_t frac, rt_uint32_t sdm);
 void aic_cmu_enable(rt_ubase_t address, rt_uint32_t gates);
 void aic_peripheral_clock_init(void);
 

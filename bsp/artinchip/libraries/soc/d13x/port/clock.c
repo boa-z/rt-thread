@@ -10,16 +10,17 @@
 #include "aic_cmu_reg.h"
 
 /* D13x CMU register map. The bootloader supplies PLL_INT1 at 1.2 GHz. */
-#define CLK_WDOG   (AIC_CMU_BASE + 0x20c)
-#define CLK_GPIO   (AIC_CMU_BASE + 0x83c)
-#define CLK_UART(n) (AIC_CMU_BASE + 0x840 + 4U * (n))
-#define CLK_RTC    (AIC_CMU_BASE + 0x908)
-#define CLK_GTC    (AIC_CMU_BASE + 0x90c)
-#define MOD_RSTN   (1U << 13)
-#define MOD_BUS_EN (1U << 12)
-#define MOD_CLK_EN (1U << 8)
-#define UART_DIV   (1200000000U / AIC_UART_FREQ - 1U)
-#define GTC_CNTCR  0x19050000UL
+#define CLK_WDOG     (AIC_CMU_BASE + 0x20c)
+#define CLK_AUD_SCLK (AIC_CMU_BASE + 0x230)
+#define CLK_GPIO     (AIC_CMU_BASE + 0x83c)
+#define CLK_UART(n)  (AIC_CMU_BASE + 0x840 + 4U * (n))
+#define CLK_RTC      (AIC_CMU_BASE + 0x908)
+#define CLK_GTC      (AIC_CMU_BASE + 0x90c)
+#define MOD_RSTN     (1U << 13)
+#define MOD_BUS_EN   (1U << 12)
+#define MOD_CLK_EN   (1U << 8)
+#define UART_DIV     (1200000000U / AIC_UART_FREQ - 1U)
+#define GTC_CNTCR    0x19050000UL
 
 void aic_gtc_init(void)
 {
@@ -34,6 +35,20 @@ static void uart_clock_init(unsigned int index)
     aic_write32(CLK_UART(index), MOD_BUS_EN | MOD_CLK_EN | UART_DIV);
     riscv_timer_us_delay(30);
     aic_write32(CLK_UART(index), MOD_RSTN | MOD_BUS_EN | MOD_CLK_EN | UART_DIV);
+}
+#endif
+
+#ifdef BSP_USING_AUDIO
+rt_err_t aic_audio_clock_enable(void)
+{
+    rt_ubase_t codec = AIC_CMU_BASE + AIC_CMU_AUDIO_REG;
+
+    /* D13x User Manual 8.1.5.22. Select PLL_INT1 / 49 for the 48 kHz
+     * family. The nominal 48 kHz rate is about 47.83 kHz on D13x. */
+    aic_write32(codec, 0);
+    aic_write32(CLK_AUD_SCLK, 0);
+    aic_cmu_enable(codec, AIC_CMU_BUS_GATE | AIC_CMU_MODULE_GATE);
+    return RT_EOK;
 }
 #endif
 

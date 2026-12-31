@@ -42,6 +42,8 @@ Select these in `scons --menuconfig`. They default off. Check external wiring be
 | `BSP_USING_SDMC1` | PC0–5, insert the TF card before boot. |
 | `BSP_USING_GMAC0` | Optional RMII e0 on PE0–10 with RTL8201F at address 1. PE6 resets the PHY, PE10 supplies 25 MHz and PE3 receives 50 MHz. Requires GPIO, lwIP and its RX thread. Disable UART3–7. Set a unique BSP_GMAC0_MAC_SUFFIX on each board. |
 | `BSP_USING_USBH0` | High-speed USB0 host on PU0/PU1. Enable CherryUSB host and ehci_custom first. This takes over the download port after boot. Use a host adapter with a suitable VBUS supply and disconnect the PC before boot. Direct low/full-speed devices require OHCI. |
+| `BSP_USING_AUDIO` | DSPK1 playback on PE12, active-low amplifier enable on PD10. Use sound0 with signed 16-bit stereo at nominal 8, 12, 16, 24, 32 or 48 kHz. The D13x PLL_INT1 / 49 clock runs about 0.35% below nominal. GPDMA channel 2 is reserved. |
+| `BSP_USING_LVDS0` | Single-link VESA-24 on PD18–27, 1024×600 at 52 MHz with active-high PE13 backlight. Uses PLL_FRA2 and 1200 KiB of PSRAM per RGB565 frame. Enable `BSP_LCD_DOUBLE_BUFFER` for page flips. Wait for VSYNC before reusing the old frame. |
 | `BSP_USING_GE` | `aic_ge_rgb565` fill and copy. Each row must own complete 32-byte cache lines. |
 
 ## Boot and interrupt handoff

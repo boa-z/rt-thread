@@ -9,7 +9,7 @@
 #include "aic_soc.h"
 #include "gpdma.h"
 
-/* D21x User Manual 9.8. Stereo FIFO, left channel to DSPK1. */
+/* D13x 10.8 and D21x 9.8. Stereo FIFO, left channel to DSPK1. */
 #define AUDIO_BASE    0x18610000UL
 #define TX_MIXER      (AUDIO_BASE + 0x1c)
 #define TX_DVC        (AUDIO_BASE + 0x20)
@@ -34,7 +34,7 @@
 
 /* Each DMA period must own whole cache lines. */
 #if PERIOD_BYTES < 256 || RT_AUDIO_REPLAY_MP_BLOCK_SIZE % (2 * AIC_CACHE_LINE) || PERIOD_BYTES > 16384
-#error "Select a 128-byte aligned replay block size between 512 and 32768"
+#error "Replay blocks must be 512..32768 bytes and a multiple of two cache lines"
 #endif
 
 static struct rt_audio_device codec;
@@ -269,6 +269,9 @@ static void dma_complete(rt_uint32_t channel, rt_err_t result)
     last_period = rt_tick_get();
     if (playback == PLAYBACK_DRAINING)
     {
+        /* Gate requests at the last period boundary. The stopping thread
+         * may run after the FIFO has room for another silent period. */
+        aic_write32(FIFO_ENABLE, 0);
         rt_completion_done(&period_done);
     }
     else
@@ -394,7 +397,7 @@ static int codec_init(void)
     {
         return result;
     }
-    /* D21x User Manual 9.8.6.21-22. Ramp DSPK1 to unity in 4 ms
+    /* D13x 10.8.6 and D21x 9.8.6. Ramp DSPK1 to unity in 4 ms
      * (128 units per 16 us). DVC4 controls the user volume. */
     aic_write32(FADE_VOLUME, (0x7fffU << 16) | 0x7fffU);
     aic_write32(FADE_CTRL, (128U << 16) | (4U << 12) | (1U << 2) | 1U);

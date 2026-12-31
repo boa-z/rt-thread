@@ -12,12 +12,12 @@
 #include <drivers/misc.h>
 #include <board.h>
 
-#define AIC_MXSTATUS       0x7c0
-#define MXSTATUS_MM        (1U << 15)
+#define AIC_MXSTATUS        0x7c0
+#define MXSTATUS_MM         (1U << 15)
 #define MXSTATUS_THEADISAEE (1U << 22)
-#define CSR_MEXSTATUS      0x7e1
-#define MEXSTATUS_SPUSHEN  (1U << 16)
-#define MEXSTATUS_SPSWAPEN (1U << 17)
+#define CSR_MEXSTATUS       0x7e1
+#define MEXSTATUS_SPUSHEN   (1U << 16)
+#define MEXSTATUS_SPSWAPEN  (1U << 17)
 
 /* E907 User Manual, sections 8.2.2 and 8.2.5. CLICINTIE is a byte. */
 #define CLIC_INFO           (AIC_CLIC_BASE + 0x04)

@@ -112,6 +112,23 @@ config BSP_GPAI_CHANNEL
     range 2 3
     default 2
 
+config BSP_USING_AUDIO
+    bool "Enable DSPK1 speaker playback on PE.12"
+    depends on BSP_USING_GPIO
+    select RT_USING_AUDIO
+    select RT_USING_MEMPOOL
+    select RT_USING_MUTEX
+    default n
+    help
+        Register sound0 for signed 16-bit stereo playback.
+        D13x playback uses the 48 kHz family with PLL_INT1 / 49.
+        The amplifier uses the left channel and active-low PD.10 enable.
+
+config BSP_AUDIO_PA_PIN
+    string
+    depends on BSP_USING_AUDIO
+    default "PD.10"
+
 config BSP_USING_PWM
     bool "Enable PWM0_B on PD.7 (LCD backlight)"
     select RT_USING_PWM
@@ -201,6 +218,23 @@ config BSP_USING_GE
     help
         Synchronous operations on cache-line-aligned RGB565 surfaces.
         Requires the bootloader to set PLL_INT1 to 1.2 GHz.
+
+config BSP_USING_LVDS0
+    bool "Enable 1024x600 VESA-24 LVDS0 display"
+    select RT_USING_LCD
+    depends on BSP_USING_GPIO
+    default n
+    help
+        Use PD.18-PD.27 for single-link LVDS0 and PE.13 for
+        the backlight. This option takes over PLL_FRA2 and reserves
+        1200 KiB of PSRAM for the RGB565 framebuffer.
+
+config BSP_LCD_DOUBLE_BUFFER
+    bool "Reserve two RGB565 frames for page flipping"
+    depends on BSP_USING_LVDS0
+    default n
+    help
+        Allocate a second 1200 KiB frame and enable RTGRAPHIC_CTRL_PAN_DISPLAY.
 
 config BSP_USING_USBH0
     bool "Enable USB0 high-speed host on PU.0/PU.1"
