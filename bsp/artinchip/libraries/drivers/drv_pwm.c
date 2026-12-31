@@ -5,13 +5,13 @@
  */
 
 #include <rtdevice.h>
-#include "aic_soc.h"
+#include "board.h"
 
-/* D21x User Manual 10.4.5. Only PWM3 output B is routed to the backlight. */
+/* D21x User Manual 10.4.5. Output B is routed to the backlight. */
 #define PWM_CTL          0x19240000UL
 #define PWM_MCTL         (PWM_CTL + 0x04)
 #define PWM_CKCTL        (PWM_CTL + 0x08)
-#define PWM_CHANNEL      3U
+#define PWM_CHANNEL      BSP_PWM_CHANNEL
 #define PWM_BIT          (1U << PWM_CHANNEL)
 #define PWM_TBCTL        (PWM_CTL + 0x300 + PWM_CHANNEL * 0x100)
 #define PWM_TBPRD        (PWM_TBCTL + 0x14)
@@ -73,7 +73,9 @@ static rt_err_t pwm_control(struct rt_device_pwm *device, int cmd, void *arg)
     rt_uint32_t pulse;
     rt_base_t level;
 
-    if (!cfg || cfg->channel != PWM_CHANNEL || cfg->complementary)
+    /* rt_pwm_enable/disable mark channel zero as complementary because
+     * zero has no positive sign. PWM0_B is the only routed output there. */
+    if (!cfg || cfg->channel != PWM_CHANNEL || (PWM_CHANNEL && cfg->complementary))
     {
         return -RT_EINVAL;
     }

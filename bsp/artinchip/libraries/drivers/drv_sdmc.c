@@ -98,7 +98,7 @@ static rt_err_t wait_clear(rt_ubase_t reg, rt_uint32_t mask)
 
     while (aic_read32(reg) & mask)
     {
-        if (riscv_timer_rdtime() - start >= BSP_CLINT_FREQ)
+        if (riscv_timer_rdtime() - start >= AIC_CLINT_FREQ)
         {
             return -RT_ETIMEOUT;
         }
@@ -237,7 +237,7 @@ static rt_err_t sdmc_wait(rt_uint32_t event, rt_uint32_t errors, rt_bool_t use_d
         {
             return desc.flags & DESC_ERROR ? -RT_EIO : RT_EOK;
         }
-    } while (riscv_timer_rdtime() - start < BSP_CLINT_FREQ);
+    } while (riscv_timer_rdtime() - start < AIC_CLINT_FREQ);
     return -RT_ETIMEOUT;
 }
 
@@ -332,7 +332,7 @@ static rt_err_t sdmc_read_fifo(rt_size_t len)
         {
             return -RT_EIO;
         }
-        if ((raw & IRQ_TIMEOUT) || riscv_timer_rdtime() - start >= BSP_CLINT_FREQ)
+        if ((raw & IRQ_TIMEOUT) || riscv_timer_rdtime() - start >= AIC_CLINT_FREQ)
         {
             return -RT_ETIMEOUT;
         }

@@ -26,6 +26,22 @@ Use `list device` to check registration. The RTC uses the board's 32 kHz source.
 
 See the ArtInChip D13x User Manual, sections 8.1, 11.2 and 11.3, and the Demo88 NAND pinmux in Luban-Lite.
 
+### Optional peripheral routes
+
+Select these in `scons --menuconfig`. They default off. Check external wiring before enabling a route. UART3 through UART7 use successive TX/RX pairs on PE0 through PE9 and conflict with Ethernet.
+
+| Option | Device and pins |
+|---|---|
+| `BSP_USING_I2C0/1/2` | `i2c0` PD0/1, `i2c1` PA2/3, `i2c2` PA8/9. Use external pull-ups. |
+| `BSP_USING_GT911` | Polled `touch` on I2C2 at 0x5d, PA10 reset, PA11 INT. Requires GPIO. |
+| `BSP_USING_GPAI` | ADC v1 `adc0`, raw 12-bit channel 2 or 3 on PA2 or PA3. Disable I2C1 first. |
+| `BSP_USING_PWM` | `pwm0` channel 0, PWM0_B on PD7. PD0–7 also carry LCD data. |
+| `BSP_USING_CAN0` | `can0` on PA4/5. External bus operation requires a transceiver and termination. |
+| `BSP_USING_SPI0` | PB0–5, single-bit transfers. Optional `BSP_SPI_RX_DMA` and `BSP_SPI_TX_DMA` reserve GPDMA channel 0. |
+| `BSP_USING_W25N01GV` | Read-only `nand0` on SPI0. Do not send raw program or erase commands to the boot device. |
+| `BSP_USING_SDMC1` | PC0–5, insert the TF card before boot. |
+| `BSP_USING_GE` | `aic_ge_rgb565` fill and copy. Each row must own complete 32-byte cache lines. |
+
 ## Boot and interrupt handoff
 
 The Boot ROM loads the pre-boot program (PBP) to initialize PSRAM. tinySPL reads the FIT from SPI NAND and loads the firmware at `0x40000000`. Hart 0 enters at that address in M-mode with global interrupts disabled. The loader must supply PLL_INT1 at 1.2 GHz, make the payload executable, keep MMIO uncached and release all 16 MiB of PSRAM to RT-Thread. The BSP retains the loader's cache policy and divides PLL_INT1 down to 48 MHz for UART0.

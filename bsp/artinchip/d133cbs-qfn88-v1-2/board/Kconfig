@@ -42,3 +42,138 @@ config BSP_USING_UART2
     depends on RT_USING_SERIAL_V1
     select BSP_USING_UART
     default n
+
+config BSP_USING_UART3
+    bool "Enable UART3 on PE.0 and PE.1 (shared with Ethernet)"
+    depends on RT_USING_SERIAL_V1
+    select BSP_USING_UART
+    default n
+
+config BSP_USING_UART4
+    bool "Enable UART4 on PE.2 and PE.3 (shared with Ethernet)"
+    depends on RT_USING_SERIAL_V1
+    select BSP_USING_UART
+    default n
+
+config BSP_USING_UART5
+    bool "Enable UART5 on PE.4 and PE.5 (shared with Ethernet)"
+    depends on RT_USING_SERIAL_V1
+    select BSP_USING_UART
+    default n
+
+config BSP_USING_UART6
+    bool "Enable UART6 on PE.6 and PE.7 (shared with Ethernet)"
+    depends on RT_USING_SERIAL_V1
+    select BSP_USING_UART
+    default n
+
+config BSP_USING_UART7
+    bool "Enable UART7 on PE.8 and PE.9 (shared with Ethernet)"
+    depends on RT_USING_SERIAL_V1
+    select BSP_USING_UART
+    default n
+
+config BSP_USING_I2C
+    bool
+    select RT_USING_I2C
+    select RT_USING_MUTEX
+
+config BSP_USING_I2C0
+    bool "Enable I2C0 on PD.0 and PD.1"
+    select BSP_USING_I2C
+    default n
+
+config BSP_USING_I2C1
+    bool "Enable I2C1 on PA.2 and PA.3"
+    select BSP_USING_I2C
+    default n
+
+config BSP_USING_I2C2
+    bool "Enable I2C2 on PA.8 and PA.9"
+    select BSP_USING_I2C
+    default n
+
+config BSP_USING_GT911
+    bool "Enable GT911 on I2C2 with reset PA.10 and interrupt PA.11"
+    depends on BSP_USING_I2C2 && BSP_USING_GPIO
+    select RT_USING_TOUCH
+    default n
+
+config BSP_USING_GPAI
+    bool "Enable GPAI on PA.2 or PA.3 (ADC v1)"
+    depends on !BSP_USING_I2C1
+    select RT_USING_ADC
+    select RT_USING_MUTEX
+    default n
+
+config BSP_GPAI_CHANNEL
+    int "GPAI channel"
+    depends on BSP_USING_GPAI
+    range 2 3
+    default 2
+
+config BSP_USING_PWM
+    bool "Enable PWM0_B on PD.7 (LCD backlight)"
+    select RT_USING_PWM
+    default n
+
+config BSP_USING_CAN
+    bool
+    select RT_USING_CAN
+    select RT_USING_MUTEX
+    select RT_USING_SEMAPHORE
+
+config BSP_USING_CAN0
+    bool "Enable CAN0 on PA.4 and PA.5"
+    select BSP_USING_CAN
+    default n
+
+config BSP_USING_SPI
+    bool
+    select RT_USING_SPI
+    select RT_USING_PIN
+    select RT_USING_MUTEX
+
+config BSP_USING_SPI0
+    bool "Enable SPI0 on PB.0-PB.5 (boot NAND)"
+    select BSP_USING_SPI
+    default n
+
+config BSP_USING_W25N01GV
+    bool "Register the W25N01GV boot NAND as MTD"
+    depends on BSP_USING_SPI0
+    select RT_USING_MTD_NAND
+    default n
+
+config BSP_USING_SDMC1
+    bool "Enable SDMC1 TF card on PC.0-PC.5"
+    select RT_USING_SDIO
+    select RT_USING_SEMAPHORE
+    select RT_USING_MUTEX
+    default n
+    help
+        Insert the card before boot. The host uses its internal DMA engine
+        and supports standard-speed SD cards in 1-bit and 4-bit mode.
+
+config BSP_SPI_RX_DMA
+    bool "Use GPDMA for large SPI reads"
+    depends on BSP_USING_SPI
+    default n
+    help
+        Reserve GPDMA channel 0 for SPI0. Short transfers use the FIFO.
+
+config BSP_SPI_TX_DMA
+    bool "Use GPDMA for large SPI writes"
+    depends on BSP_USING_SPI
+    default n
+    help
+        Use the same per-bus DMA channel as RX for transmit-only messages.
+        Full-duplex exchanges and short tails use the FIFO.
+
+config BSP_USING_GE
+    bool "Enable GE RGB565 fill and copy"
+    select RT_USING_MUTEX
+    default n
+    help
+        Synchronous operations on cache-line-aligned RGB565 surfaces.
+        Requires the bootloader to set PLL_INT1 to 1.2 GHz.

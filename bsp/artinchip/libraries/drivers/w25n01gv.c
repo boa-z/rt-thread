@@ -7,8 +7,9 @@
 #include <rtdevice.h>
 #include <drivers/mtd_nand.h>
 #include <riscv_timer.h>
+#include "aic_soc.h"
 
-/* D213ECV-DEMO-V4-0 boot media. Winbond W25N01GV instruction set,
+/* SPI0 boot media. Winbond W25N01GV instruction set,
  * buffer read mode. Hold SPI0 across commands sharing the page cache or WEL. */
 #define NAND_ID          0xefaa21U
 #define NAND_PAGE_SIZE   2048U
@@ -77,7 +78,7 @@ static rt_err_t nand_wait(rt_uint8_t *status)
         {
             return RT_EOK;
         }
-    } while (riscv_timer_rdtime() - start < BSP_CLINT_FREQ / 100);
+    } while (riscv_timer_rdtime() - start < AIC_CLINT_FREQ / 100);
     return -RT_MTD_EBUSY;
 }
 

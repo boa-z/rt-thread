@@ -38,7 +38,7 @@
 #define STATUS_RX_DATA  (1U << 3)
 #define ENABLE_ON       (1U << 0)
 #define ENABLE_ABORT    (1U << 1)
-#define I2C_TIMEOUT     (BSP_CLINT_FREQ / 20U) /* 50 ms per FIFO or bus event */
+#define I2C_TIMEOUT     (AIC_CLINT_FREQ / 20U) /* 50 ms per FIFO or bus event */
 
 struct aic_i2c
 {
@@ -50,6 +50,12 @@ struct aic_i2c
 static struct aic_i2c controllers[] = {
 #ifdef BSP_USING_I2C0
     { .base = AIC_I2C_BASE(0), .name = "i2c0" },
+#endif
+#ifdef BSP_USING_I2C1
+    { .base = AIC_I2C_BASE(1), .name = "i2c1" },
+#endif
+#ifdef BSP_USING_I2C2
+    { .base = AIC_I2C_BASE(2), .name = "i2c2" },
 #endif
 #ifdef BSP_USING_I2C3
     { .base = AIC_I2C_BASE(3), .name = "i2c3" },

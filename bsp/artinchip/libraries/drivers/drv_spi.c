@@ -73,7 +73,7 @@ static rt_err_t spi_wait_clear(rt_ubase_t reg, rt_uint32_t mask)
 
     while (aic_read32(reg) & mask)
     {
-        if (riscv_timer_rdtime() - start >= BSP_CLINT_FREQ / 1000)
+        if (riscv_timer_rdtime() - start >= AIC_CLINT_FREQ / 1000)
         {
             return -RT_ETIMEOUT;
         }
@@ -153,7 +153,7 @@ static rt_err_t spi_wait_done(rt_ubase_t base)
         {
             return RT_EOK;
         }
-        if (riscv_timer_rdtime() - start >= BSP_CLINT_FREQ / 20)
+        if (riscv_timer_rdtime() - start >= AIC_CLINT_FREQ / 20)
         {
             return -RT_ETIMEOUT;
         }

@@ -7,6 +7,7 @@
 #include <rtthread.h>
 #include <riscv_timer.h>
 #include "aic_soc.h"
+#include "aic_cmu_reg.h"
 
 /* D13x CMU register map. The bootloader supplies PLL_INT1 at 1.2 GHz. */
 #define CLK_WDOG   (AIC_CMU_BASE + 0x20c)
@@ -38,9 +39,8 @@ static void uart_clock_init(unsigned int index)
 
 void aic_clock_init(void)
 {
-#if defined(BSP_USING_GPIO) || defined(BSP_USING_UART)
     aic_write32(CLK_GPIO, MOD_RSTN | MOD_BUS_EN);
-#endif
+    aic_peripheral_clock_init();
 #ifdef BSP_USING_UART0
     uart_clock_init(0);
 #endif
@@ -49,6 +49,21 @@ void aic_clock_init(void)
 #endif
 #ifdef BSP_USING_UART2
     uart_clock_init(2);
+#endif
+#ifdef BSP_USING_UART3
+    uart_clock_init(3);
+#endif
+#ifdef BSP_USING_UART4
+    uart_clock_init(4);
+#endif
+#ifdef BSP_USING_UART5
+    uart_clock_init(5);
+#endif
+#ifdef BSP_USING_UART6
+    uart_clock_init(6);
+#endif
+#ifdef BSP_USING_UART7
+    uart_clock_init(7);
 #endif
     /* Preserve an active watchdog and the always-on RTC across handoff. */
 #ifdef BSP_USING_WDT

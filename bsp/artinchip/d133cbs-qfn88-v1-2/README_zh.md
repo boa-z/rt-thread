@@ -26,6 +26,22 @@ SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认
 
 寄存器与引脚配置参考 ArtInChip D13x 用户手册第 8.1、11.2、11.3 节及 Luban-Lite 的 Demo88 NAND 引脚配置。
 
+### 可选外设
+
+以下功能默认关闭，通过 `scons --menuconfig` 选择。启用前请核对实板接线。UART3 至 UART7 依次使用 PE0 至 PE9 的五对 TX/RX，与以太网复用。
+
+| 选项 | 设备与引脚 |
+|---|---|
+| `BSP_USING_I2C0/1/2` | `i2c0` PD0/1、`i2c1` PA2/3、`i2c2` PA8/9，需要外部上拉 |
+| `BSP_USING_GT911` | 轮询设备 `touch`，I2C2 地址 0x5d，PA10 复位，PA11 INT，依赖 GPIO |
+| `BSP_USING_GPAI` | ADC v1 设备 `adc0`，PA2 或 PA3 对应通道 2 或 3，输出 12 位原始值，需先关闭 I2C1 |
+| `BSP_USING_PWM` | `pwm0` 通道 0，PD7 输出 PWM0_B，PD0–7 与 LCD 数据线复用 |
+| `BSP_USING_CAN0` | PA4/5 对应 `can0`，接外部总线需要收发器和终端电阻 |
+| `BSP_USING_SPI0` | PB0–5，单线传输，可选 `BSP_SPI_RX_DMA`、`BSP_SPI_TX_DMA`，共用 GPDMA 通道 0 |
+| `BSP_USING_W25N01GV` | SPI0 上的只读设备 `nand0`，请勿向启动介质发送原始编程或擦除命令 |
+| `BSP_USING_SDMC1` | PC0–5，启动前插入 TF 卡 |
+| `BSP_USING_GE` | `aic_ge_rgb565` 填充与复制，每行独占完整的 32 字节缓存行 |
+
 ## 启动和中断交接
 
 Boot ROM 加载预启动程序（PBP）初始化 PSRAM，tinySPL 从 SPI NAND 读取 FIT，将固件加载到 `0x40000000`。交接时 hart 0 以 M 模式从该地址开始执行，全局中断关闭。引导程序应将 PLL_INT1 配置为 1.2 GHz，确保固件可执行、MMIO 不可缓存，并将完整的 16 MiB PSRAM 交给 RT-Thread。BSP 沿用引导程序的 Cache 配置，将 PLL_INT1 分频至 48 MHz 供 UART0 使用。

@@ -5,6 +5,7 @@
  */
 
 #include <rtdevice.h>
+#include "board.h"
 
 /* Goodix GT911 register map. INT low at the rising edge of RESET
  * selects 7-bit address 0x5d. The board routes both signals to GPIOA. */
@@ -109,11 +110,11 @@ static const struct rt_touch_ops gt_ops = {
 
 static int gt_init(void)
 {
-    rt_base_t reset = rt_pin_get("PA.8");
-    rt_base_t irq = rt_pin_get("PA.9");
+    rt_base_t reset = rt_pin_get(BSP_GT911_RESET);
+    rt_base_t irq = rt_pin_get(BSP_GT911_INT);
     rt_uint8_t id[10];
 
-    bus = rt_i2c_bus_device_find("i2c3");
+    bus = rt_i2c_bus_device_find(BSP_GT911_BUS);
     if (!bus || reset < 0 || irq < 0)
     {
         return -RT_ENOSYS;
@@ -141,7 +142,7 @@ static int gt_init(void)
     touch.info.type = RT_TOUCH_TYPE_CAPACITANCE;
     touch.info.vendor = RT_TOUCH_VENDOR_GT;
     touch.info.point_num = 1;
-    touch.config.dev_name = "i2c3";
+    touch.config.dev_name = BSP_GT911_BUS;
 #ifdef RT_TOUCH_PIN_IRQ
     touch.config.irq_pin.pin = PIN_IRQ_PIN_NONE;
 #endif

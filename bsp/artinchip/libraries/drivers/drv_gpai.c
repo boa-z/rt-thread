@@ -21,7 +21,7 @@
 #define GPAI_BUSY       (1U << 2)
 #define GPAI_FLUSH      (1U << 0)
 #define GPAI_COUNT      (0x7fU << 24)
-#define GPAI_TIMEOUT    (BSP_CLINT_FREQ / 1000U)
+#define GPAI_TIMEOUT    (AIC_CLINT_FREQ / 1000U)
 
 static struct rt_adc_device gpai;
 static struct rt_mutex gpai_lock;

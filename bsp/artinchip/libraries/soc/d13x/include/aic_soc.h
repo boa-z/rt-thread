@@ -27,6 +27,12 @@
 #define AIC_UART_IRQ(n)   (76 + (n))
 #define AIC_UART_FREQ     48000000U
 
+#define AIC_I2C_BASE(n) (0x19220000UL + (n) * 0x1000UL)
+
+#define AIC_CAN_BASE(n) (0x19230000UL + (n) * 0x1000UL)
+
+void aic_ge_reset(void);
+rt_uint32_t aic_storage_clock_enable(rt_uint32_t reg, rt_uint32_t max_hz);
 void aic_e907_init(void);
 void aic_gtc_init(void);
 void aic_clock_init(void);

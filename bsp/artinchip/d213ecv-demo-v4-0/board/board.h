@@ -26,6 +26,11 @@
 #define LCD_V_SYNC  2U
 #endif
 
+#define BSP_PWM_CHANNEL 3U
+#define BSP_GT911_BUS   "i2c3"
+#define BSP_GT911_RESET "PA.8"
+#define BSP_GT911_INT   "PA.9"
+
 void rt_hw_serial_init(void);
 void aic_pinmux_init(void);
 

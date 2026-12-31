@@ -4,7 +4,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  *
- * D21x CMU peripheral clock gate and reset register layout.
+ * ArtInChip CMU peripheral clock gate and reset register layout.
  *
  * Register offsets and fields are derived from the ArtInChip Luban-Lite
  * CMU definitions (bsp/artinchip/include/hal/aic_clk_id.h, Apache-2.0).
@@ -72,5 +72,8 @@
 
 /* UART function clock divider field, bits [4:0]. */
 #define AIC_CMU_UART_DIV_MASK 0x1FU
+
+void aic_cmu_enable(rt_ubase_t address, rt_uint32_t gates);
+void aic_peripheral_clock_init(void);
 
 #endif /* __AIC_CMU_REG_H__ */

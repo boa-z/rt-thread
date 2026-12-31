@@ -13,6 +13,5 @@ config RT_MMCSD_STACK_SIZE
 
 source "$(RTT_DIR)/Kconfig"
 osource "$PKGS_DIR/Kconfig"
-orsource "libraries/Kconfig"
-orsource "../libraries/Kconfig"
+rsource "../libraries/Kconfig"
 rsource "board/Kconfig"

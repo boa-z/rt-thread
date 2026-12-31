@@ -392,7 +392,7 @@ static rt_ssize_t can_recv(struct rt_can_device *can, void *buf, rt_uint32_t fif
 #endif
     msg->ide = !!(info & FRAME_EXT);
     msg->rtr = !!(info & FRAME_RTR);
-    msg->len = rt_min(info & 0xfU, 8U);
+    msg->len = rt_min((unsigned int)info & 0xfU, 8U);
     while (pos <= (msg->ide ? 4 : 2))
     {
         id = (id << 8) | aic_read32(base + CAN_BUF(pos));
@@ -486,8 +486,8 @@ static int aic_can_init(void)
         {
             return ret;
         }
-        rt_hw_interrupt_install(IRQ_PLIC(port->irq), can_isr, port, port->name);
-        rt_hw_interrupt_umask(IRQ_PLIC(port->irq));
+        rt_hw_interrupt_install(AIC_IRQ_VECTOR(port->irq), can_isr, port, port->name);
+        rt_hw_interrupt_umask(AIC_IRQ_VECTOR(port->irq));
     }
     return RT_EOK;
 }

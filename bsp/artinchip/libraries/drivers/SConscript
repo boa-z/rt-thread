@@ -9,4 +9,30 @@ if GetDepend('BSP_USING_WDT'):
     group += DefineGroup('ArtInChip WDT', ['drv_wdt.c'], depend=['RT_USING_WDT'])
 if GetDepend('BSP_USING_RTC') and not GetDepend('RT_USING_SOFT_RTC'):
     group += DefineGroup('ArtInChip RTC', ['drv_rtc.c'], depend=['RT_USING_RTC'])
+src = ['cmu.c']
+if GetDepend('BSP_USING_I2C'):
+    src += ['drv_i2c.c']
+if GetDepend(['BSP_USING_GPAI', 'RT_USING_ADC_V1']):
+    src += ['drv_gpai.c']
+if GetDepend('BSP_USING_PWM'):
+    src += ['drv_pwm.c']
+if GetDepend('BSP_USING_CAN'):
+    src += ['drv_can.c']
+if GetDepend('BSP_USING_SPI'):
+    src += ['drv_spi.c']
+if GetDepend('BSP_USING_SDMC1'):
+    src += ['drv_sdmc.c']
+if GetDepend('BSP_SPI_RX_DMA') or GetDepend('BSP_SPI_TX_DMA'):
+    src += ['spi_dma.c']
+if GetDepend('BSP_SPI_RX_DMA') or GetDepend('BSP_SPI_TX_DMA') or GetDepend('BSP_USING_AUDIO'):
+    src += ['gpdma.c']
+if GetDepend('BSP_USING_GE'):
+    src += ['drv_ge.c']
+if GetDepend('BSP_USING_W25N01GV'):
+    src += ['w25n01gv.c']
+
+if GetDepend('BSP_USING_GT911'):
+    src += ['gt911.c']
+
+group += DefineGroup('ArtInChip peripherals', src, depend=[''])
 Return('group')

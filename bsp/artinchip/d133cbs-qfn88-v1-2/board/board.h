@@ -11,7 +11,12 @@
 #include <interrupt.h>
 #include "aic_soc.h"
 
+#define BSP_PWM_CHANNEL 0U
+#define BSP_GT911_BUS   "i2c2"
+#define BSP_GT911_RESET "PA.10"
+#define BSP_GT911_INT   "PA.11"
+
 void rt_hw_serial_init(void);
-void aic_pinmux_uart(void);
+void aic_pinmux_init(void);
 
 #endif /* __BOARD_H__ */

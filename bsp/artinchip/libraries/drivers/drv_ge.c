@@ -40,7 +40,7 @@ static rt_err_t ge_wait(void)
         {
             return status & GE_ERROR ? -RT_EIO : RT_EOK;
         }
-    } while (riscv_timer_rdtime() - start < BSP_CLINT_FREQ / 10);
+    } while (riscv_timer_rdtime() - start < AIC_CLINT_FREQ / 10);
     return -RT_ETIMEOUT;
 }
 
@@ -56,13 +56,13 @@ rt_err_t aic_ge_rgb565(void *dst, const void *src, rt_uint32_t stride,
     rt_err_t ret;
 
     if (!dst || !width || !height || width > 2048 || height > 2048 ||
-        width > stride || pitch > 0xffff || ((from | to | pitch | bytes) & (AIC_CACHE_LINE - 1)))
+        width > stride || stride > 0x7fff || ((from | to | pitch | bytes) & (AIC_CACHE_LINE - 1)))
     {
         return -RT_EINVAL;
     }
     span = (height - 1) * pitch + bytes;
     if (to > (1ULL << 32) - span || from > (1ULL << 32) - span ||
-        (src && from < to + span && to < from + span))
+        (src && from < (rt_uint64_t)to + span && to < (rt_uint64_t)from + span))
     {
         return -RT_EINVAL;
     }

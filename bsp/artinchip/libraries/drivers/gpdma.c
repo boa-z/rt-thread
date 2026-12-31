@@ -106,7 +106,7 @@ rt_err_t aic_dma_stop(rt_uint32_t index)
     start = riscv_timer_rdtime();
     while (aic_dma_active(index))
     {
-        if (riscv_timer_rdtime() - start >= BSP_CLINT_FREQ / 1000)
+        if (riscv_timer_rdtime() - start >= AIC_CLINT_FREQ / 1000)
         {
             return -RT_ETIMEOUT;
         }
@@ -138,8 +138,8 @@ static int gpdma_init(void)
         }
     }
     aic_write32(IRQ_STATUS, mask);
-    rt_hw_interrupt_install(IRQ_PLIC(32), dma_isr, RT_NULL, "gpdma");
-    rt_hw_interrupt_umask(IRQ_PLIC(32));
+    rt_hw_interrupt_install(AIC_IRQ_VECTOR(32), dma_isr, RT_NULL, "gpdma");
+    rt_hw_interrupt_umask(AIC_IRQ_VECTOR(32));
     return RT_EOK;
 }
 INIT_BOARD_EXPORT(gpdma_init);
