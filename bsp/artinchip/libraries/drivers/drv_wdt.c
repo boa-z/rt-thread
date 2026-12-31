@@ -8,7 +8,7 @@
 #include <riscv_timer.h>
 #include "aic_soc.h"
 
-/* D21x User Manual 10.2. The watchdog counts XTAL24M / 750 cycles.
+/* D13x User Manual 11.2 and D21x User Manual 10.2. The watchdog counts XTAL24M / 750 cycles.
  * Thresholds are indexed by the active configuration in WDOG_CTL. */
 #define WDT_BASE          0x19000000UL
 #define WDT_CTL           (WDT_BASE + 0x00)
@@ -22,7 +22,7 @@
 #define WDT_WRITE_PROTECT (3U << 28)
 #define WDT_CONFIG_ID     ((aic_read32(WDT_CTL) >> 24) & 3U)
 #define WDT_FREQ          32000U
-#define WDT_SETTLE_TICKS  (BSP_CLINT_FREQ / 1000U)
+#define WDT_SETTLE_TICKS  (AIC_CLINT_FREQ / 1000U)
 #define WDT_SETTLE_COUNT  (WDT_FREQ / 1000U)
 
 static rt_watchdog_t watchdog;
@@ -76,7 +76,12 @@ static rt_err_t wdt_control(rt_watchdog_t *wdt, int cmd, void *arg)
     }
     if (cmd == RT_DEVICE_CTRL_WDT_GET_TIMELEFT)
     {
-        rt_uint64_t feed = last_feed;
+        rt_uint64_t feed;
+
+        /* A 64-bit timestamp takes two loads on the E907. */
+        level = rt_hw_interrupt_disable();
+        feed = last_feed;
+        rt_hw_interrupt_enable(level);
 
         /* D213 readback took up to 155 us after OP_CNT_CLR on the demo
          * board. Allow 1 ms for synchronization without masking interrupts.
@@ -148,6 +153,8 @@ static int aic_wdt_register(void)
 }
 INIT_DEVICE_EXPORT(aic_wdt_register);
 
+/* D13x has a dedicated clock-reset sequence even without the WDT device. */
+#ifdef AIC_SOC_D21X
 void rt_hw_cpu_reset(void)
 {
     rt_base_t level = rt_hw_interrupt_disable();
@@ -174,3 +181,4 @@ void rt_hw_cpu_reset(void)
 #ifdef RT_USING_FINSH
 MSH_CMD_EXPORT_ALIAS(rt_hw_cpu_reset, reboot, Reset the board);
 #endif
+#endif /* AIC_SOC_D21X */

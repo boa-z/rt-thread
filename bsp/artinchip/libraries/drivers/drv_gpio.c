@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  *
- * Native RT-Thread pin driver for the D21x GPIO controller.
+ * Native RT-Thread pin driver for D13x and D21x GPIO controllers.
  */
 
 #include <rtdevice.h>
@@ -16,7 +16,7 @@
 
 #define AIC_GPIO_PIN_COUNT (AIC_GPIO_GROUP_COUNT * AIC_GPIO_PINS_PER_GROUP)
 
-/* The D21x pin controller has no open-drain control bit. Track open-drain
+/* The pin controller has no open-drain control bit. Track open-drain
  * pins and emulate them by driving low or releasing the pin as an input. */
 static rt_uint32_t aic_gpio_od[AIC_GPIO_GROUP_COUNT];
 
@@ -205,7 +205,7 @@ static rt_base_t aic_gpio_pin_get(const char *name)
     return group * AIC_GPIO_PINS_PER_GROUP + pin;
 }
 
-/* D21x User Manual 11.9.5. IRQ mode is part of PIN_CFG, independent
+/* IRQ mode is part of PIN_CFG, independent
  * of the group enable mask. Each group shares one level-sensitive IRQ. */
 struct aic_gpio_irq
 {
@@ -307,13 +307,16 @@ static void aic_gpio_isr(int vector, void *param)
     /* Clear the captured edges before callbacks can generate new ones. */
     *pending = aic_read32(base + AIC_GPIO_IRQ_STA_OFFSET);
     aic_write32(base + AIC_GPIO_IRQ_STA_OFFSET, *pending);
+    /* A callback may enable another pin whose old status was captured.
+     * Only dispatch pins enabled at entry. Disable/detach cancels pending bits. */
+    *pending &= aic_read32(base + AIC_GPIO_IRQ_EN_OFFSET);
     while (*pending)
     {
         unsigned int offset = __builtin_ctz(*pending);
         struct aic_gpio_irq *irq = &pin_irqs[group * AIC_GPIO_PINS_PER_GROUP + offset];
 
         *pending &= *pending - 1;
-        if (irq->handler && (aic_read32(base + AIC_GPIO_IRQ_EN_OFFSET) & (1U << offset)))
+        if (irq->handler)
         {
             irq->handler(irq->args);
         }
@@ -341,11 +344,13 @@ static int aic_gpio_init(void)
     for (rt_ubase_t group = 0; group < AIC_GPIO_IRQ_GROUPS; group++)
     {
         rt_ubase_t base = AIC_GPIO_BASE + group * AIC_GPIO_GROUP_STRIDE;
-        int irq = IRQ_PLIC(AIC_GPIO_IRQ(group));
+        int irq = AIC_IRQ_VECTOR(AIC_GPIO_IRQ(group));
 
         aic_write32(base + AIC_GPIO_IRQ_EN_OFFSET, 0);
         aic_write32(base + AIC_GPIO_IRQ_STA_OFFSET, RT_UINT32_MAX);
         rt_hw_interrupt_install(irq, aic_gpio_isr, (void *)group, "gpio");
+        /* Callbacks can disable their own pin. Keep the parent unmasked
+         * through interrupt completion and gate individual pins in IRQ_EN. */
         rt_hw_interrupt_umask(irq);
     }
     return RT_EOK;

@@ -11,10 +11,20 @@
 | CPU | T-Head E907, M-mode, RV32IMAFDC, ILP32D |
 | Interrupts and tick | CLIC at `0x20800000`, CLINT at `0x20000000`, 4 MHz GTC, 1,000 ticks/s |
 | Console | UART0, PA0 TX and PA1 RX (function 5), CLIC source 76, 115200 8N1 |
+| Additional UARTs | UART1 on PD2/PD3 and UART2 on PD4/PD5, TX/RX, function 5, CLIC 77/78 |
+| Watchdog | `wdt`, 32 kHz counter, timeout in seconds |
+| Hardware RTC | `rtc`, 32-bit seconds, optional alarm on CLIC 50 |
+| GPIO | PA through PE, CLIC sources 68–72, RT-Thread pin device |
 | Memory | PSRAM from `0x40000000` through `0x40FFFFFF`, heap ends at `0x41000000` exclusive |
 | Reset | `reboot` uses watchdog configuration 0 |
 
-SPI NAND stores the bootloader and firmware. RT-Thread runs from PSRAM and registers `uart0` by default. The serial-v1 driver uses interrupt-driven receive and polled transmit.
+SPI NAND stores the bootloader and firmware. RT-Thread runs from PSRAM and registers `uart0`, `gpio`, `wdt` and `rtc` by default. The serial-v1 driver uses interrupt-driven receive and polled transmit.
+
+Enable `BSP_USING_UART1` or `BSP_USING_UART2` for two-wire serial. Both default off because their pins also carry LCD data. Check the board wiring before enabling them. The BSP leaves Bluetooth power and flow control to the application.
+
+Use `list device` to check registration. The RTC uses the board's 32 kHz source. Enable `RT_USING_ALARM` for one-shot alarms. Selecting the software RTC gives it ownership of `rtc`. Opening an idle watchdog sets a default timeout of 10 seconds. Start it explicitly with `RT_DEVICE_CTRL_WDT_START`. An inherited running watchdog keeps its timeout. The `reboot` command also works when the watchdog device is disabled.
+
+See the ArtInChip D13x User Manual, sections 8.1, 11.2 and 11.3, and the Demo88 NAND pinmux in Luban-Lite.
 
 ## Boot and interrupt handoff
 

@@ -18,13 +18,17 @@
 #define AIC_IRQ_VECTOR(n) IRQ_CLIC(n)
 #define AIC_WDOG_BASE     0x19000000UL
 #define AIC_CMU_BASE      0x18020000UL
-#define AIC_GPIO_BASE     0x18700000UL
+#define AIC_GPIO_BASE           0x18700000UL
+#define AIC_GPIO_GROUP_COUNT    5U
+#define AIC_GPIO_PINS_PER_GROUP 32U
+#define AIC_GPIO_IRQ_GROUPS     5U
+#define AIC_GPIO_IRQ(n)         (68 + (n))
 #define AIC_UART_BASE(n)  (0x18710000UL + (n) * 0x1000UL)
 #define AIC_UART_IRQ(n)   (76 + (n))
 #define AIC_UART_FREQ     48000000U
 
 void aic_e907_init(void);
 void aic_gtc_init(void);
-void aic_uart_clock_init(void);
+void aic_clock_init(void);
 
 #endif /* AIC_D13X_SOC_H */

@@ -158,6 +158,9 @@
 #define RT_USING_SERIAL
 #define RT_USING_SERIAL_V1
 #define RT_SERIAL_RB_BUFSZ 512
+#define RT_USING_RTC
+#define RT_USING_WDT
+#define RT_USING_PIN
 /* end of Device Drivers */
 
 /* C/C++ and POSIX layer */
@@ -210,6 +213,10 @@
 #define AIC_USING_E907
 #define AIC_SOC_D13X
 #define SOC_D133
+#define BSP_USING_GPIO
+#define BSP_USING_WDT
+#define BSP_USING_RTC
+#define BSP_USING_UART
 #define BSP_USING_UART0
 
 #endif

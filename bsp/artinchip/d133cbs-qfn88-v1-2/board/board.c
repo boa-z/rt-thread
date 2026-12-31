@@ -18,9 +18,9 @@ void rt_hw_board_init(void)
 #endif
 
     aic_e907_init();
+    aic_clock_init();
 
-#ifdef BSP_USING_UART0
-    aic_uart_clock_init();
+#ifdef BSP_USING_UART
     aic_pinmux_uart();
     rt_hw_serial_init();
 #endif

@@ -11,10 +11,20 @@
 | 处理器 | 玄铁 E907，M 模式，RV32IMAFDC，ILP32D |
 | 中断与系统节拍 | CLIC 基址 `0x20800000`，CLINT 基址 `0x20000000`，GTC 频率 4 MHz，每秒 1,000 个 tick |
 | 控制台 | UART0，PA0 发送、PA1 接收，复用功能 5，CLIC 中断号 76，115200 8N1 |
+| 扩展串口 | UART1 使用 PD2/PD3，UART2 使用 PD4/PD5，各组依次为 TX/RX，复用功能 5，CLIC 中断号 77/78 |
+| 看门狗 | `wdt`，32 kHz 计数，超时单位为秒 |
+| 硬件 RTC | `rtc`，32 位秒计数，可选闹钟使用 CLIC 中断号 50 |
+| GPIO | PA 至 PE，CLIC 中断号 68–72，RT-Thread PIN 设备 |
 | 内存 | PSRAM 地址范围 `0x40000000` 至 `0x40FFFFFF`，堆上界 `0x41000000`（不含） |
 | 重启 | `reboot` 使用看门狗配置组 0 |
 
-SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认注册的外设为 `uart0`。串口使用 Serial-v1，采用中断接收和轮询发送。
+SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认注册 `uart0`、`gpio`、`wdt` 和 `rtc`。串口使用 Serial-v1，采用中断接收和轮询发送。
+
+通过 `BSP_USING_UART1` 和 `BSP_USING_UART2` 启用双线串口。由于这些引脚与 LCD 数据线复用，两个选项默认关闭，启用前请确认板级接线。蓝牙电源和流控由应用管理。
+
+用 `list device` 检查设备注册。RTC 使用板载 32 kHz 时钟源，可开启 `RT_USING_ALARM` 使用单次闹钟。启用软件 RTC 时由它注册 `rtc`。打开空闲的看门狗后，默认超时为 10 秒，调用 `RT_DEVICE_CTRL_WDT_START` 启动。若引导程序已启动看门狗，驱动沿用原有超时值。关闭看门狗设备配置后仍可使用 `reboot`。
+
+寄存器与引脚配置参考 ArtInChip D13x 用户手册第 8.1、11.2、11.3 节及 Luban-Lite 的 Demo88 NAND 引脚配置。
 
 ## 启动和中断交接
 

@@ -5,7 +5,40 @@ config SOC_D133
     select RT_USING_COMPONENTS_INIT
     select RT_USING_USER_MAIN
 
+config BSP_USING_GPIO
+    bool "Enable GPIO pin device"
+    select RT_USING_PIN
+    default y
+    help
+        Register the pin device for PA through PE with CLIC bank interrupts.
+
+config BSP_USING_WDT
+    bool "Enable watchdog device"
+    select RT_USING_WDT
+    default y
+
+config BSP_USING_RTC
+    bool "Enable hardware RTC"
+    select RT_USING_RTC
+    default y
+
+config BSP_USING_UART
+    bool
+
 config BSP_USING_UART0
     bool "Enable UART0 console"
     depends on RT_USING_SERIAL_V1
+    select BSP_USING_UART
     default y
+
+config BSP_USING_UART1
+    bool "Enable UART1 on PD.2 and PD.3 (shared with LCD)"
+    depends on RT_USING_SERIAL_V1
+    select BSP_USING_UART
+    default n
+
+config BSP_USING_UART2
+    bool "Enable UART2 on PD.4 and PD.5 (shared with LCD)"
+    depends on RT_USING_SERIAL_V1
+    select BSP_USING_UART
+    default n

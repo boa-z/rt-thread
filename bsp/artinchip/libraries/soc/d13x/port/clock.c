@@ -11,7 +11,8 @@
 /* D13x CMU register map. The bootloader supplies PLL_INT1 at 1.2 GHz. */
 #define CLK_WDOG   (AIC_CMU_BASE + 0x20c)
 #define CLK_GPIO   (AIC_CMU_BASE + 0x83c)
-#define CLK_UART0  (AIC_CMU_BASE + 0x840)
+#define CLK_UART(n) (AIC_CMU_BASE + 0x840 + 4U * (n))
+#define CLK_RTC    (AIC_CMU_BASE + 0x908)
 #define CLK_GTC    (AIC_CMU_BASE + 0x90c)
 #define MOD_RSTN   (1U << 13)
 #define MOD_BUS_EN (1U << 12)
@@ -26,12 +27,36 @@ void aic_gtc_init(void)
     aic_write32(GTC_CNTCR, 1);
 }
 
-void aic_uart_clock_init(void)
+#ifdef BSP_USING_UART
+static void uart_clock_init(unsigned int index)
 {
-    aic_write32(CLK_GPIO, MOD_RSTN | MOD_BUS_EN);
-    aic_write32(CLK_UART0, MOD_BUS_EN | MOD_CLK_EN | UART_DIV);
+    aic_write32(CLK_UART(index), MOD_BUS_EN | MOD_CLK_EN | UART_DIV);
     riscv_timer_us_delay(30);
-    aic_write32(CLK_UART0, MOD_RSTN | MOD_BUS_EN | MOD_CLK_EN | UART_DIV);
+    aic_write32(CLK_UART(index), MOD_RSTN | MOD_BUS_EN | MOD_CLK_EN | UART_DIV);
+}
+#endif
+
+void aic_clock_init(void)
+{
+#if defined(BSP_USING_GPIO) || defined(BSP_USING_UART)
+    aic_write32(CLK_GPIO, MOD_RSTN | MOD_BUS_EN);
+#endif
+#ifdef BSP_USING_UART0
+    uart_clock_init(0);
+#endif
+#ifdef BSP_USING_UART1
+    uart_clock_init(1);
+#endif
+#ifdef BSP_USING_UART2
+    uart_clock_init(2);
+#endif
+    /* Preserve an active watchdog and the always-on RTC across handoff. */
+#ifdef BSP_USING_WDT
+    aic_write32(CLK_WDOG, aic_read32(CLK_WDOG) | MOD_RSTN | MOD_BUS_EN | MOD_CLK_EN);
+#endif
+#if defined(BSP_USING_RTC) && !defined(RT_USING_SOFT_RTC)
+    aic_write32(CLK_RTC, aic_read32(CLK_RTC) | MOD_RSTN | MOD_BUS_EN);
+#endif
 }
 
 static void aic_wdog_clock_reset(void)

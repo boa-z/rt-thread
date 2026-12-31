@@ -9,7 +9,7 @@
 #include <sys/time.h>
 #include "aic_soc.h"
 
-/* D21x User Manual 10.3. The always-on domain stores each byte in
+/* D13x User Manual 11.3 and D21x User Manual 10.3. The always-on domain stores each byte in
  * the low bits of a separate register. TCNT is a single 32-bit read. */
 #define RTC_BASE      0x19030000UL
 #define RTC_CTL       (RTC_BASE + 0x00)
@@ -186,8 +186,8 @@ static rt_err_t rtc_init(void)
     aic_write32(RTC_IRQ_STA, RTC_ALARM_IRQ);
 #ifdef RT_USING_ALARM
     aic_write32(RTC_IRQ_EN, RTC_ALARM_IRQ);
-    rt_hw_interrupt_install(IRQ_PLIC(RTC_IRQ), rtc_isr, RT_NULL, "rtc");
-    rt_hw_interrupt_umask(IRQ_PLIC(RTC_IRQ));
+    rt_hw_interrupt_install(AIC_IRQ_VECTOR(RTC_IRQ), rtc_isr, RT_NULL, "rtc");
+    rt_hw_interrupt_umask(AIC_IRQ_VECTOR(RTC_IRQ));
 #endif
     aic_write32(RTC_KEY, 0);
     rt_hw_interrupt_enable(level);
