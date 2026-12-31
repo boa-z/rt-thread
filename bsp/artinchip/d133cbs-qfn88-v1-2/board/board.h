@@ -11,6 +11,7 @@
 #include <interrupt.h>
 #include "aic_soc.h"
 
+#define BSP_GMAC0_MAC_PREFIX 0x02, 0xd1, 0x33
 #define BSP_PWM_CHANNEL 0U
 #define BSP_GT911_BUS   "i2c2"
 #define BSP_GT911_RESET "PA.10"

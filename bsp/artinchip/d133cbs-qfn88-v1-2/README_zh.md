@@ -40,6 +40,8 @@ SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认
 | `BSP_USING_SPI0` | PB0–5，单线传输，可选 `BSP_SPI_RX_DMA`、`BSP_SPI_TX_DMA`，共用 GPDMA 通道 0 |
 | `BSP_USING_W25N01GV` | SPI0 上的只读设备 `nand0`，请勿向启动介质发送原始编程或擦除命令 |
 | `BSP_USING_SDMC1` | PC0–5，启动前插入 TF 卡 |
+| `BSP_USING_GMAC0` | 可选 RMII 网口 e0，PE0–10，需安装地址为 1 的 RTL8201F。PE6 复位，PE10 输出 25 MHz，PE3 输入 50 MHz。启用 GPIO、lwIP 和接收线程，关闭 UART3–7。每块板需设置唯一的 BSP_GMAC0_MAC_SUFFIX。 |
+| `BSP_USING_USBH0` | PU0/PU1 高速 USB0 主机。先启用 CherryUSB Host 并选择 ehci_custom。主机模式在启动后占用下载口，请先断开电脑并使用有合适 VBUS 供电的主机转接器。直连低速或全速设备需要 OHCI。 |
 | `BSP_USING_GE` | `aic_ge_rgb565` 填充与复制，每行独占完整的 32 字节缓存行 |
 
 ## 启动和中断交接

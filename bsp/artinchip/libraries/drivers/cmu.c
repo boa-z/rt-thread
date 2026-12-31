@@ -134,4 +134,12 @@ void aic_peripheral_clock_init(void)
 #if defined(BSP_SPI_RX_DMA) || defined(BSP_SPI_TX_DMA) || defined(BSP_USING_AUDIO)
     aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_DMA_REG, AIC_CMU_BUS_GATE);
 #endif
+
+#ifdef BSP_USING_GMAC0
+    /* PLL_INT1 at 1.2 GHz: 25 MHz PHY crystal input and 50 MHz RMII. */
+    aic_write32(AIC_CMU_BASE + AIC_CMU_CLK_OUT2, (1U << 16) | 47U);
+    aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_SYSCFG_REG, AIC_CMU_BUS_GATE);
+    aic_write32(AIC_CMU_BASE + AIC_CMU_GMAC0_REG, 23U);
+    aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_GMAC0_REG, AIC_CMU_MODULE_GATE | AIC_CMU_BUS_GATE);
+#endif
 }

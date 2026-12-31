@@ -170,6 +170,30 @@ config BSP_SPI_TX_DMA
         Use the same per-bus DMA channel as RX for transmit-only messages.
         Full-duplex exchanges and short tails use the FIFO.
 
+config BSP_USING_GMAC0
+    bool "Enable GMAC0 with RTL8201F (RMII)"
+    depends on BSP_USING_GPIO && RT_USING_LWIP && !LWIP_NO_RX_THREAD
+    depends on !BSP_USING_UART3 && !BSP_USING_UART4 && !BSP_USING_UART5
+    depends on !BSP_USING_UART6 && !BSP_USING_UART7
+    default n
+    help
+        Requires an RTL8201F at MDIO address 1, external RMII REFCLK
+        on PE.3 and active-low PHY reset on PE.6. Check board population.
+
+config BSP_GMAC0_MAC_SUFFIX
+    hex "Last three bytes of the locally administered MAC address"
+    depends on BSP_USING_GMAC0
+    range 0x000000 0xffffff
+    default 0x000001
+    help
+        The demo address is 02:d1:33:00:00:01. Assign a unique suffix
+        to each board on the same network before deploying the image.
+
+config BSP_GMAC0_RESET_PIN
+    string
+    depends on BSP_USING_GMAC0
+    default "PE.6"
+
 config BSP_USING_GE
     bool "Enable GE RGB565 fill and copy"
     select RT_USING_MUTEX
@@ -177,3 +201,14 @@ config BSP_USING_GE
     help
         Synchronous operations on cache-line-aligned RGB565 surfaces.
         Requires the bootloader to set PLL_INT1 to 1.2 GHz.
+
+config BSP_USING_USBH0
+    bool "Enable USB0 high-speed host on PU.0/PU.1"
+    depends on RT_CHERRYUSB_HOST_EHCI_CUSTOM && !RT_CHERRYUSB_DEVICE && !RT_USING_USB_DEVICE
+    select RT_USING_TIMER_SOFT
+    select RT_USING_CACHE
+    default n
+    help
+        Switch the download port to host mode after boot. Use an
+        appropriate host adapter and VBUS supply. Do not attach a PC
+        while the port is in host mode.

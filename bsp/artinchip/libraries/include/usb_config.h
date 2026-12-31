@@ -8,11 +8,12 @@
 #define AIC_USB_CONFIG_H
 
 #include <rtthread.h>
+#include "aic_dma_cache.h"
 
 #define CONFIG_USB_PRINTF(...) rt_kprintf(__VA_ARGS__)
 #define CONFIG_USB_DBG_LEVEL   USB_DBG_INFO
 #define CONFIG_USB_DCACHE_ENABLE
-#define CONFIG_USB_ALIGN_SIZE 64
+#define CONFIG_USB_ALIGN_SIZE AIC_CACHE_LINE
 #define USB_NOCACHE_RAM_SECTION
 
 #define CONFIG_USBHOST_MAX_BUS              1

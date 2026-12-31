@@ -8,10 +8,10 @@
 #include <netif/ethernetif.h>
 #include <riscv_timer.h>
 #include <interrupt.h>
-#include "aic_soc.h"
+#include "board.h"
 #include "aic_dma_cache.h"
 
-/* D21x User Manual, GMAC0 and SYSCFG. Enhanced descriptors are chained
+/* D13x EMAC and D21x GMAC0, external RMII clock. Enhanced descriptors are chained
  * explicitly so each descriptor and each packet owns whole cache lines. */
 #define GMAC_BASE      0x10280000UL
 #define SYSCFG_GMAC0   0x18000410UL
@@ -83,8 +83,7 @@ struct gmac_frame
     rt_uint32_t addr;
     rt_uint32_t next;
     rt_uint32_t extended[4];
-    rt_uint8_t padding[AIC_CACHE_LINE - 32];
-    rt_uint8_t data[FRAME_SIZE];
+    rt_align(AIC_CACHE_LINE) rt_uint8_t data[FRAME_SIZE];
 };
 
 rt_align(AIC_CACHE_LINE) static struct gmac_frame rx[RX_COUNT];
@@ -95,9 +94,7 @@ static volatile rt_bool_t link_up;
 static volatile rt_bool_t retry_rx;
 static rt_bool_t tx_recovery_pending;
 static const rt_uint8_t mac[] = {
-    0x02,
-    0xd2,
-    0x13,
+    BSP_GMAC0_MAC_PREFIX,
     BSP_GMAC0_MAC_SUFFIX >> 16,
     (BSP_GMAC0_MAC_SUFFIX >> 8) & 0xff,
     BSP_GMAC0_MAC_SUFFIX & 0xff,
@@ -109,7 +106,7 @@ static rt_err_t gmac_wait(rt_ubase_t reg, rt_uint32_t mask)
 
     while (aic_read32(reg) & mask)
     {
-        if (riscv_timer_rdtime() - start >= BSP_CLINT_FREQ / 10)
+        if (riscv_timer_rdtime() - start >= AIC_CLINT_FREQ / 10)
         {
             return -RT_ETIMEOUT;
         }
@@ -268,7 +265,7 @@ static rt_err_t gmac_send(struct pbuf *p)
         {
             return tx.status & DESC_ERROR ? -RT_EIO : RT_EOK;
         }
-    } while (riscv_timer_rdtime() - start < BSP_CLINT_FREQ / 10);
+    } while (riscv_timer_rdtime() - start < AIC_CLINT_FREQ / 10);
     tx_recovery_pending = gmac_recover_tx() != RT_EOK;
     return -RT_ETIMEOUT;
 }
@@ -329,7 +326,7 @@ static void gmac_isr(int vector, void *param)
 {
     rt_uint32_t pending = aic_read32(DMA_STATUS);
 
-    /* Clear all captured causes before PLIC completion, including TX and
+    /* Clear all captured causes before interrupt completion, including TX and
      * early RX events sharing the summary. TX polls descriptor ownership. */
     aic_write32(DMA_STATUS, pending & DMA_IRQ_ACK);
     if (pending & (RX_IRQ | RX_UNAVAILABLE))
@@ -373,6 +370,7 @@ static int aic_gmac_init(void)
     /* RTL8201F revision is encoded in the low nibble of PHYID2. */
     if (phy_read(PHY_ID1) != 0x001c || (phy_read(PHY_ID2) & 0xfff0) != 0xc810)
     {
+        rt_kprintf("GMAC0: RTL8201F not found at MDIO address 1\n");
         return -RT_EIO;
     }
     link = rt_thread_create("ethlink", gmac_link, RT_NULL, 2048, RT_THREAD_PRIORITY_MAX - 3, 10);
@@ -410,8 +408,8 @@ static int aic_gmac_init(void)
         rt_thread_delete(link);
         return ret;
     }
-    rt_hw_interrupt_install(IRQ_PLIC(39), gmac_isr, RT_NULL, "gmac0");
-    rt_hw_interrupt_umask(IRQ_PLIC(39));
+    rt_hw_interrupt_install(AIC_IRQ_VECTOR(39), gmac_isr, RT_NULL, "gmac0");
+    rt_hw_interrupt_umask(AIC_IRQ_VECTOR(39));
     aic_write32(DMA_IEN, RX_IRQ | RX_UNAVAILABLE | IRQ_NORMAL | IRQ_ABNORMAL);
     aic_write32(MAC_RX, 7); /* Enable RX and strip padding and FCS. */
     aic_write32(MAC_TX, 1);

@@ -4,6 +4,12 @@ BSP_DIR := .
 RTT_DIR := ../../..
 PKGS_DIR := packages
 
+# Override the RV32 default before the kernel declares it.
+config RT_TIMER_THREAD_STACK_SIZE
+    int
+    default 2048 if BSP_USING_USBH0
+    range 1024 2147483647 if BSP_USING_USBH0
+
 source "$(RTT_DIR)/Kconfig"
 osource "$(PKGS_DIR)/Kconfig"
 rsource "../libraries/Kconfig"

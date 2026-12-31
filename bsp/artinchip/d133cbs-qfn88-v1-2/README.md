@@ -40,6 +40,8 @@ Select these in `scons --menuconfig`. They default off. Check external wiring be
 | `BSP_USING_SPI0` | PB0–5, single-bit transfers. Optional `BSP_SPI_RX_DMA` and `BSP_SPI_TX_DMA` reserve GPDMA channel 0. |
 | `BSP_USING_W25N01GV` | Read-only `nand0` on SPI0. Do not send raw program or erase commands to the boot device. |
 | `BSP_USING_SDMC1` | PC0–5, insert the TF card before boot. |
+| `BSP_USING_GMAC0` | Optional RMII e0 on PE0–10 with RTL8201F at address 1. PE6 resets the PHY, PE10 supplies 25 MHz and PE3 receives 50 MHz. Requires GPIO, lwIP and its RX thread. Disable UART3–7. Set a unique BSP_GMAC0_MAC_SUFFIX on each board. |
+| `BSP_USING_USBH0` | High-speed USB0 host on PU0/PU1. Enable CherryUSB host and ehci_custom first. This takes over the download port after boot. Use a host adapter with a suitable VBUS supply and disconnect the PC before boot. Direct low/full-speed devices require OHCI. |
 | `BSP_USING_GE` | `aic_ge_rgb565` fill and copy. Each row must own complete 32-byte cache lines. |
 
 ## Boot and interrupt handoff

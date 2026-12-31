@@ -56,8 +56,8 @@
 
 #define AIC_CMU_SDMC1_REG 0x474U
 
-#define AIC_CMU_USBH1_REG   0x424U
-#define AIC_CMU_USBPHY1_REG 0x434U
+#define AIC_CMU_USBH_REG(n)   (0x420U + 4U * (n))
+#define AIC_CMU_USBPHY_REG(n) (0x430U + 4U * (n))
 
 #define AIC_CMU_DMA_REG 0x410U
 

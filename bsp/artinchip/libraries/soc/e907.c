@@ -12,6 +12,9 @@
 #include <drivers/misc.h>
 #include <board.h>
 
+#define AIC_MXSTATUS       0x7c0
+#define MXSTATUS_MM        (1U << 15)
+#define MXSTATUS_THEADISAEE (1U << 22)
 #define CSR_MEXSTATUS      0x7e1
 #define MEXSTATUS_SPUSHEN  (1U << 16)
 #define MEXSTATUS_SPSWAPEN (1U << 17)
@@ -49,6 +52,10 @@ rt_ubase_t platform_get_clic_quirks(void)
 void aic_e907_init(void)
 {
     rt_uint32_t count;
+
+    /* Match D13x Luban-Lite SystemInit. The C library can use unaligned
+     * word loads on packed filesystem data. DMA needs T-Head cache ops. */
+    csr_set(AIC_MXSTATUS, MXSTATUS_MM | MXSTATUS_THEADISAEE);
 
     riscv_isa_ext_set(I);
     riscv_isa_ext_set(M);
