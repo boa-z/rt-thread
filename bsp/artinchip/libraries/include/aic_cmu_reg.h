@@ -25,6 +25,7 @@
 
 #define AIC_CMU_ADCIM_REG 0x9a0U
 #define AIC_CMU_GPAI_REG  0x9a4U
+#define AIC_CMU_TSEN_REG  0x9acU
 
 #define AIC_CMU_PWM_REG      0x990U
 #define AIC_CMU_PWM_DIV_MASK 0x1fU

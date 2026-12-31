@@ -111,9 +111,14 @@ void aic_peripheral_clock_init(void)
     aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_I2C_REG(3), AIC_CMU_BUS_GATE);
 #endif
 
-#if defined(BSP_USING_GPAI) && defined(RT_USING_ADC_V1)
+#if defined(BSP_USING_GPAI) || defined(BSP_USING_TSEN)
     aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_ADCIM_REG, AIC_CMU_BUS_GATE | AIC_CMU_MODULE_GATE);
+#ifdef BSP_USING_GPAI
     aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_GPAI_REG, AIC_CMU_BUS_GATE);
+#endif
+#ifdef BSP_USING_TSEN
+    aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_TSEN_REG, AIC_CMU_BUS_GATE);
+#endif
 #endif
 
 #ifdef BSP_USING_PWM

@@ -99,8 +99,17 @@ config BSP_USING_GT911
     select RT_USING_TOUCH
     default n
 
+config BSP_USING_TSEN
+    bool "Enable raw thermal sensor channels"
+    select RT_USING_ADC
+    select RT_USING_MUTEX
+    default n
+    help
+        Read 12-bit samples on tsen channels 0 and 1. No temperature
+        calibration is applied. Leave active thermal protection alone.
+
 config BSP_USING_GPAI
-    bool "Enable GPAI on PA.2 or PA.3 (ADC v1)"
+    bool "Enable GPAI on PA.2 or PA.3"
     depends on !BSP_USING_I2C1
     select RT_USING_ADC
     select RT_USING_MUTEX

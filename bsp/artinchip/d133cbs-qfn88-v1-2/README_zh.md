@@ -34,7 +34,8 @@ SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认
 |---|---|
 | `BSP_USING_I2C0/1/2` | `i2c0` PD0/1、`i2c1` PA2/3、`i2c2` PA8/9，需要外部上拉 |
 | `BSP_USING_GT911` | 轮询设备 `touch`，I2C2 地址 0x5d，PA10 复位，PA11 INT，依赖 GPIO |
-| `BSP_USING_GPAI` | ADC v1 设备 `adc0`，PA2 或 PA3 对应通道 2 或 3，输出 12 位原始值，需先关闭 I2C1 |
+| `BSP_USING_TSEN` | ADC v1/v2 设备 `tsen`，通道 0/1 输出片内温度的 12 位原始采样值，未做摄氏度校准 |
+| `BSP_USING_GPAI` | ADC v1/v2 设备 `adc0`，PA2 或 PA3 对应通道 2 或 3，输出 12 位原始值，需先关闭 I2C1 |
 | `BSP_USING_PWM` | `pwm0` 通道 0，PD7 输出 PWM0_B，PD0–7 与 LCD 数据线复用 |
 | `BSP_USING_CAN0` | PA4/5 对应 `can0`，接外部总线需要收发器和终端电阻 |
 | `BSP_USING_SPI0` | PB0–5，单线传输，可选 `BSP_SPI_RX_DMA`、`BSP_SPI_TX_DMA`，共用 GPDMA 通道 0 |
@@ -45,6 +46,8 @@ SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认
 | `BSP_USING_AUDIO` | PE12 输出 DSPK1，PD10 低电平开启功放。sound0 支持有符号 16 位双声道，标称采样率为 8、12、16、24、32、48 kHz。D13x 使用 PLL_INT1 / 49，实际采样率约低 0.35%，占用 GPDMA 通道 2。 |
 | `BSP_USING_LVDS0` | PD18–27 单链路 VESA-24，1024×600，像素时钟 52 MHz，PE13 高电平启用背光。占用 PLL_FRA2，每帧 RGB565 消耗 1200 KiB PSRAM。启用 `BSP_LCD_DOUBLE_BUFFER` 可翻页，复用旧帧前需等待 VSYNC。 |
 | `BSP_USING_GE` | `aic_ge_rgb565` 填充与复制，每行独占完整的 32 字节缓存行 |
+
+ADC v2 仅支持软件触发的同步序列。执行 `adc probe tsen` 和 `adc seq 50 0 1` 可按通道顺序读取两个原始值。
 
 ## 启动和中断交接
 

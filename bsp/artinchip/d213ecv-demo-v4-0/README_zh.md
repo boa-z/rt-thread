@@ -65,6 +65,7 @@ scons -j8
 | `BSP_USING_RTC` | 启用 | `rtc` |
 | `BSP_USING_I2C0` | 启用 | `i2c0`, PD.6 / PD.7 |
 | `BSP_USING_I2C3` | 启用 | `i2c3`, PA.10 / PA.11 |
+| `BSP_USING_TSEN` | 关闭 | ADC v1/v2 设备 `tsen`，通道 0/1 输出片内温度的 12 位原始采样值，未做摄氏度校准 |
 | `BSP_USING_GPAI` | 启用 | `adc0`, PA.6 (KEYADC) |
 | `BSP_USING_PWM` | 关闭 | `pwm0`, PC.7 (PWM3_B) |
 | `BSP_USING_CAN0` | 关闭 | `can0`, PE.16 / PE.17 |
@@ -86,6 +87,8 @@ scons -j8
 | `BSP_USING_UART0` | 启用 | UART0 控制台，依赖 Serial-v1 |
 | `BSP_UART_CLK_FREQ` | 48000000 | UART0 输入时钟，单位 Hz |
 | `BSP_CLINT_FREQ` | 4000000 | CLINT 时基，单位 Hz |
+
+ADC v2 仅支持软件触发的同步序列。执行 `adc probe tsen` 和 `adc seq 50 0 1` 可按通道顺序读取两个原始值。
 
 UART 和 CLINT 的时钟设置必须与 Bootloader 配置一致。由于 Bootloader 未配置 UART1–UART7 的分频器，BSP 会将 UART0 已配置的分频值复制到这些实例。UART 驱动不支持 Serial-v2。
 
@@ -157,7 +160,7 @@ I²C 和 CAN 使用 24 MHz APB1。I²C 支持 7 位地址、100 kHz、轮询收�
 
 使用 `RT_CAN_CMD_GET_STATUS` 读取收发错误计数和 `errcode`（`NORMAL`、`ERRWARNING`、`ERRPASSIVE` 或 `BUSOFF`）。总线离线后，排除接线或位速率故障，再调用 `rt_device_control(dev, RT_CAN_CMD_START, (void *)RT_TRUE)` 退出复位。控制器检测到 128 次连续 11 个隐性位后完成恢复，发送前请再次检查状态。
 
-依次执行 `adc probe adc0`、`adc enable 6`、`adc read 6`，按住不同按键重复读取，最后执行 `adc disable 6`。ADC v1 返回 12 位原始值，ADCIM 偏移校正处于旁路状态。PWM 依赖 1.2 GHz PLL_INT1。启用背光选项后，执行 `pwm probe pwm0`、`pwm set 3 50000 12500`、`pwm enable 3` 输出 20 kHz、25% 占空比波形，执行 `pwm disable 3` 关闭。更新参数会重启计数器。`rt_pwm_get` 返回按计数器时钟周期向下取整后的周期和脉宽。
+ADC v2 使用 `adc probe adc0` 和 `adc seq 50 6`。ADC v1 依次执行 `adc probe adc0`、`adc enable 6`、`adc read 6`，按住不同按键重复读取，最后执行 `adc disable 6`。ADC v1/v2 返回 12 位原始值，ADCIM 偏移校正处于旁路状态。PWM 依赖 1.2 GHz PLL_INT1。启用背光选项后，执行 `pwm probe pwm0`、`pwm set 3 50000 12500`、`pwm enable 3` 输出 20 kHz、25% 占空比波形，执行 `pwm disable 3` 关闭。更新参数会重启计数器。`rt_pwm_get` 返回按计数器时钟周期向下取整后的周期和脉宽。
 
 使用 `date 2026 12 25 12 00 00` 设置时间，执行 `date` 读取。RTC 保存 32 位无符号秒计数，启用 `RT_USING_ALARM` 可使用单次闹钟。选择软件 RTC 时由软件设备提供时间。看门狗超时单位为秒。寄存器写保护生效时，修改超时、启动和停止请求均返回 `-RT_EBUSY`。`reboot` 使用看门狗复位。写保护模式 3 锁定时无法通过看门狗重启。可打开受保护的看门狗以查询和喂狗。若引导程序设置了非零清零阈值，计数超过阈值后才能喂狗，过早操作返回 `-RT_EBUSY`。
 

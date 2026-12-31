@@ -65,6 +65,7 @@ Generate `rtconfig.h` with the configuration tools rather than editing it direct
 | `BSP_USING_RTC` | Enabled | `rtc` |
 | `BSP_USING_I2C0` | Enabled | `i2c0`, PD.6 / PD.7 |
 | `BSP_USING_I2C3` | Enabled | `i2c3`, PA.10 / PA.11 |
+| `BSP_USING_TSEN` | Disabled | Raw 12-bit thermal samples on `tsen` channels 0/1 (ADC v1/v2), without Celsius calibration |
 | `BSP_USING_GPAI` | Enabled | `adc0`, PA.6 (KEYADC) |
 | `BSP_USING_PWM` | Disabled | `pwm0`, PC.7 (PWM3_B) |
 | `BSP_USING_CAN0` | Disabled | `can0`, PE.16 / PE.17 |
@@ -86,6 +87,8 @@ Generate `rtconfig.h` with the configuration tools rather than editing it direct
 | `BSP_USING_UART0` | Enabled | UART0 console; requires Serial-v1 |
 | `BSP_UART_CLK_FREQ` | 48000000 | UART0 input clock in Hz |
 | `BSP_CLINT_FREQ` | 4000000 | CLINT timebase in Hz |
+
+ADC v2 supports synchronous software sequences only. Run `adc probe tsen` and `adc seq 50 0 1` for both raw samples in channel order.
 
 The UART and CLINT frequencies must match the bootloader configuration. For UART1–UART7, the BSP copies UART0's bootloader-programmed divider because the bootloader leaves those instances undivided. Serial-v2 is not supported by the UART driver.
 
@@ -157,7 +160,7 @@ Use `RT_CAN_CMD_SET_FILTER` with one mask item, FIFO0 and `hdr_bank` set to -1 o
 
 Use `RT_CAN_CMD_GET_STATUS` to read the error counters and `errcode` (`NORMAL`, `ERRWARNING`, `ERRPASSIVE` or `BUSOFF`). After bus-off, correct the wiring or bit rate and call `rt_device_control(dev, RT_CAN_CMD_START, (void *)RT_TRUE)` to leave reset. The controller must observe 128 occurrences of 11 consecutive recessive bits to recover. Check the status again before transmitting.
 
-Run `adc probe adc0`, `adc enable 6` and `adc read 6`. Repeat the read while pressing different keys and finish with `adc disable 6`. ADC v1 returns raw 12-bit samples with ADCIM offset correction bypassed. PWM requires PLL_INT1 at 1.2 GHz. With the backlight option enabled, run `pwm probe pwm0`, `pwm set 3 50000 12500` and `pwm enable 3` for 20 kHz at 25% duty. Run `pwm disable 3` to stop. Parameter changes restart the counter. `rt_pwm_get` returns the period and pulse width rounded down to whole counter ticks.
+For ADC v2 use `adc probe adc0` and `adc seq 50 6`. For ADC v1 run `adc probe adc0`, `adc enable 6` and `adc read 6`. Repeat the read while pressing different keys and finish with `adc disable 6`. ADC v1/v2 returns raw 12-bit samples with ADCIM offset correction bypassed. PWM requires PLL_INT1 at 1.2 GHz. With the backlight option enabled, run `pwm probe pwm0`, `pwm set 3 50000 12500` and `pwm enable 3` for 20 kHz at 25% duty. Run `pwm disable 3` to stop. Parameter changes restart the counter. `rt_pwm_get` returns the period and pulse width rounded down to whole counter ticks.
 
 Set the clock with `date 2026 12 25 12 00 00` and read it with `date`. The RTC stores unsigned 32-bit seconds and supports a one-shot alarm with `RT_USING_ALARM`. The software RTC takes precedence when selected. Watchdog timeouts use seconds. With register write protection active, the driver rejects timeout changes, start and stop requests with `-RT_EBUSY`. The `reboot` command resets the board through the watchdog. Write protection mode 3 blocks watchdog reset requests. A protected watchdog can be opened for queries and feeding. With a nonzero clear threshold inherited from the bootloader, feeding returns `-RT_EBUSY` until the counter exceeds the threshold.
 

@@ -34,7 +34,8 @@ Select these in `scons --menuconfig`. They default off. Check external wiring be
 |---|---|
 | `BSP_USING_I2C0/1/2` | `i2c0` PD0/1, `i2c1` PA2/3, `i2c2` PA8/9. Use external pull-ups. |
 | `BSP_USING_GT911` | Polled `touch` on I2C2 at 0x5d, PA10 reset, PA11 INT. Requires GPIO. |
-| `BSP_USING_GPAI` | ADC v1 `adc0`, raw 12-bit channel 2 or 3 on PA2 or PA3. Disable I2C1 first. |
+| `BSP_USING_TSEN` | Raw 12-bit thermal samples on `tsen` channels 0/1 (ADC v1/v2), without Celsius calibration |
+| `BSP_USING_GPAI` | ADC v1/v2 `adc0`, raw 12-bit channel 2 or 3 on PA2 or PA3. Disable I2C1 first. |
 | `BSP_USING_PWM` | `pwm0` channel 0, PWM0_B on PD7. PD0–7 also carry LCD data. |
 | `BSP_USING_CAN0` | `can0` on PA4/5. External bus operation requires a transceiver and termination. |
 | `BSP_USING_SPI0` | PB0–5, single-bit transfers. Optional `BSP_SPI_RX_DMA` and `BSP_SPI_TX_DMA` reserve GPDMA channel 0. |
@@ -45,6 +46,8 @@ Select these in `scons --menuconfig`. They default off. Check external wiring be
 | `BSP_USING_AUDIO` | DSPK1 playback on PE12, active-low amplifier enable on PD10. Use sound0 with signed 16-bit stereo at nominal 8, 12, 16, 24, 32 or 48 kHz. The D13x PLL_INT1 / 49 clock runs about 0.35% below nominal. GPDMA channel 2 is reserved. |
 | `BSP_USING_LVDS0` | Single-link VESA-24 on PD18–27, 1024×600 at 52 MHz with active-high PE13 backlight. Uses PLL_FRA2 and 1200 KiB of PSRAM per RGB565 frame. Enable `BSP_LCD_DOUBLE_BUFFER` for page flips. Wait for VSYNC before reusing the old frame. |
 | `BSP_USING_GE` | `aic_ge_rgb565` fill and copy. Each row must own complete 32-byte cache lines. |
+
+ADC v2 supports synchronous software sequences only. Run `adc probe tsen` and `adc seq 50 0 1` for both raw samples in channel order.
 
 ## Boot and interrupt handoff
 

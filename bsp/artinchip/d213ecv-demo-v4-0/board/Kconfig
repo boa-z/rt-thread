@@ -110,13 +110,22 @@ config BSP_USING_GT911
         Register a polled single-pointer touch device on PA.8-PA.11.
         These pins are shared with the resistive touch interface.
 
+config BSP_USING_TSEN
+    bool "Enable raw thermal sensor channels"
+    select RT_USING_ADC
+    select RT_USING_MUTEX
+    default n
+    help
+        Read 12-bit samples on tsen channels 0 and 1. No temperature
+        calibration is applied. Leave active thermal protection alone.
+
 config BSP_USING_GPAI
-    bool "Enable KEYADC on PA.6 (ADC v1)"
+    bool "Enable KEYADC on PA.6"
     select RT_USING_ADC
     select RT_USING_MUTEX
     default y
     help
-        The KEYADC driver requires ADC v1. Selecting ADC v2 releases PA.6.
+        Disable KEYADC to release PA.6 with either ADC API.
 
 config BSP_GPAI_CHANNEL
     int

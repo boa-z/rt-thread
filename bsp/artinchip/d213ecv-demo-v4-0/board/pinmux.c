@@ -113,7 +113,7 @@ void aic_pinmux_init(void)
 #ifdef BSP_USING_PWM
     mux_pin(2, 7, 7, AIC_GPIO_PIN_PULL_NONE);
 #endif
-#if defined(BSP_USING_GPAI) && defined(RT_USING_ADC_V1)
+#ifdef BSP_USING_GPAI
     mux_pin(0, BSP_GPAI_CHANNEL, 2, AIC_GPIO_PIN_PULL_NONE);
 #endif
 #ifdef BSP_USING_I2C0

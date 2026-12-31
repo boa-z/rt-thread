@@ -12,8 +12,12 @@ if GetDepend('BSP_USING_RTC') and not GetDepend('RT_USING_SOFT_RTC'):
 src = ['cmu.c']
 if GetDepend('BSP_USING_I2C'):
     src += ['drv_i2c.c']
-if GetDepend(['BSP_USING_GPAI', 'RT_USING_ADC_V1']):
+if GetDepend('BSP_USING_GPAI') or GetDepend('BSP_USING_TSEN'):
+    src += ['aic_adc.c']
+if GetDepend('BSP_USING_GPAI'):
     src += ['drv_gpai.c']
+if GetDepend('BSP_USING_TSEN'):
+    src += ['drv_tsen.c']
 if GetDepend('BSP_USING_PWM'):
     src += ['drv_pwm.c']
 if GetDepend('BSP_USING_CAN'):
