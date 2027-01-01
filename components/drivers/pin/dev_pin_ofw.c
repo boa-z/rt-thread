@@ -29,7 +29,7 @@ rt_ssize_t rt_ofw_get_named_pin(struct rt_ofw_node *np, const char *propname, in
     struct rt_ofw_node *pin_dev_np = 0;
     struct rt_ofw_cell_args pin_args = {0};
 
-    if (!np && index < 0)
+    if (!np || index < 0)
     {
         return -RT_EINVAL;
     }
@@ -60,6 +60,14 @@ rt_ssize_t rt_ofw_get_named_pin(struct rt_ofw_node *np, const char *propname, in
 
     pin_dev_np = pin_args.data;
 
+    /* Do not request disabled GPIOs or interpret another device as a pin provider. */
+    if (!rt_ofw_node_is_available(pin_dev_np) ||
+        !rt_ofw_prop_read_bool(pin_dev_np, "gpio-controller"))
+    {
+        pin = -RT_EINVAL;
+        goto _out_converts;
+    }
+
     if (!rt_ofw_data(pin_dev_np))
     {
         rt_platform_ofw_request(pin_dev_np);
@@ -67,7 +75,7 @@ rt_ssize_t rt_ofw_get_named_pin(struct rt_ofw_node *np, const char *propname, in
 
     pin_dev = rt_ofw_data(pin_dev_np);
 
-    if (!pin_dev)
+    if (!pin_dev || !pin_dev->ops)
     {
         pin = -RT_ERROR;
 
@@ -80,6 +88,10 @@ rt_ssize_t rt_ofw_get_named_pin(struct rt_ofw_node *np, const char *propname, in
     if (pin_dev->ops->pin_parse)
     {
         pin = pin_dev->ops->pin_parse(&pin_dev->parent, &pin_args, &flags);
+        if (pin < 0)
+        {
+            goto _out_converts;
+        }
     }
     else
     {
@@ -170,12 +182,18 @@ rt_ssize_t rt_ofw_get_named_pin_count(struct rt_ofw_node *np, const char *propna
             rt_snprintf(gpios_name, sizeof(gpios_name), "%s", gpio_suffixes[i]);
         }
 
-        count = rt_ofw_count_phandle_cells(np, propname, "#gpio-cells");
+        count = rt_ofw_count_phandle_cells(np, gpios_name, "#gpio-cells");
 
         if (count > 0)
         {
             break;
         }
+    }
+
+    /* Some consumers pass the complete property name, e.g. "gpios". */
+    if (!count && propname)
+    {
+        count = rt_ofw_count_phandle_cells(np, propname, "#gpio-cells");
     }
 
     return count;

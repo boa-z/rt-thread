@@ -71,6 +71,12 @@ rt_err_t spi_bus_register(struct rt_spi_bus       *bus,
         if (pin_count > 0)
         {
             pin_count = rt_max_t(int, pin_count, bus->num_chipselect);
+            if (pin_count > RT_SPI_CS_CNT_MAX)
+            {
+                rt_mutex_detach(&bus->lock);
+                rt_device_unregister(&bus->parent);
+                return -RT_EINVAL;
+            }
 
             for (int i = 0; i < pin_count; ++i)
             {

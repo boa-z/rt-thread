@@ -164,9 +164,8 @@ rt_ssize_t rt_pin_read(rt_base_t pin)
 /* Get pin number by name, such as PA.0, P0.12 */
 rt_base_t rt_pin_get(const char *name)
 {
-    RT_ASSERT(_hw_pin.ops != RT_NULL);
-
-    if (_hw_pin.ops->pin_get == RT_NULL)
+    /* A disabled or unbound GPIO provider cannot resolve pin names. */
+    if (!_hw_pin.ops || !_hw_pin.ops->pin_get)
     {
         return -RT_ENOSYS;
     }
