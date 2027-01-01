@@ -8,9 +8,11 @@
  * 2022-3-08      GuEe-GUI     the first version
  */
 
+#include <stdint.h>
 #include <rthw.h>
 #include <rtthread.h>
 #include <rtdevice.h>
+#include <drivers/misc.h>
 
 #define DBG_TAG "input.touch"
 #define DBG_LVL DBG_INFO
@@ -23,7 +25,6 @@ struct input_touch_device
 
     rt_bool_t enabled;
     rt_uint16_t slot;
-    rt_uint16_t down;
     struct rt_touch_data points[];
 };
 
@@ -113,6 +114,20 @@ const static struct rt_touch_ops input_touch_ops =
     .touch_control = input_touch_control,
 };
 
+/* Input axes have inclusive limits. A touch range counts pixels. */
+static rt_uint16_t input_touch_scale(const struct rt_input_absinfo *axis,
+        rt_int32_t value, rt_int32_t range)
+{
+    if (range <= 1 || axis->maximum <= axis->minimum)
+    {
+        return 0;
+    }
+
+    value = rt_clamp(value, axis->minimum, axis->maximum);
+    return ((rt_int64_t)value - axis->minimum) * (range - 1) /
+           ((rt_int64_t)axis->maximum - axis->minimum);
+}
+
 static rt_bool_t input_touch_cb(struct rt_input_handler *handler,
         struct rt_input_event *ev)
 {
@@ -127,43 +142,40 @@ static rt_bool_t input_touch_cb(struct rt_input_handler *handler,
         if (ev->type == EV_ABS)
         {
             struct rt_input_device *idev = handler->idev;
-            struct rt_input_absinfo *absinfo = &idev->absinfo[touch_dev->slot];
+            struct rt_touch_info *info = &touch_dev->parent.info;
 
             switch (ev->code)
             {
             case ABS_MT_SLOT:
-                touch_dev->slot = ev->value;
+                if (ev->value >= 0 && ev->value <= idev->absinfo[ABS_MT_SLOT].maximum)
+                {
+                    touch_dev->slot = ev->value;
+                }
                 break;
 
             case ABS_MT_TRACKING_ID:
                 point->timestamp = ev->tick;
 
-                if (ev->value == (typeof(ev->code))-1)
+                if (ev->value == -1)
                 {
+                    /* Keep the released contact's ID and last position. */
                     point->event = RT_TOUCH_EVENT_UP;
-
-                    touch_dev->down = 0;
-                    rt_hw_touch_isr(&touch_dev->parent);
-
                     break;
                 }
 
                 point->track_id = ev->value;
-                point->event = touch_dev->down ? RT_TOUCH_EVENT_MOVE : RT_TOUCH_EVENT_DOWN;
-
-                ++touch_dev->down;
+                point->event = (point->event == RT_TOUCH_EVENT_NONE || point->event == RT_TOUCH_EVENT_UP)
+                        ? RT_TOUCH_EVENT_DOWN : RT_TOUCH_EVENT_MOVE;
                 break;
 
             case ABS_MT_POSITION_X:
             case ABS_X:
-                point->x_coordinate = (ev->value * touch_dev->parent.info.range_x) /
-                        (absinfo->maximum - absinfo->minimum);
+                point->x_coordinate = input_touch_scale(&idev->absinfo[ev->code], ev->value, info->range_x);
                 break;
 
             case ABS_MT_POSITION_Y:
             case ABS_Y:
-                point->y_coordinate = (ev->value * touch_dev->parent.info.range_y) /
-                        (absinfo->maximum - absinfo->minimum);
+                point->y_coordinate = input_touch_scale(&idev->absinfo[ev->code], ev->value, info->range_y);
                 break;
             }
         }
@@ -192,11 +204,19 @@ void input_touch_register(struct rt_input_device *idev)
     tdev = &touch_dev->parent;
 
     tdev->ops = &input_touch_ops;
+#ifdef RT_TOUCH_PIN_IRQ
+    /* The input driver owns the physical interrupt. */
+    tdev->config.irq_pin.pin = PIN_IRQ_PIN_NONE;
+#endif
 
     rt_dm_dev_set_name_auto(&tdev->parent, "touch");
     dev_name = rt_dm_dev_get_name(&tdev->parent);
 
-    rt_hw_touch_register(tdev, dev_name, RT_DEVICE_FLAG_INT_RX, prop);
+    if (rt_hw_touch_register(tdev, dev_name, RT_DEVICE_FLAG_INT_RX, prop) != RT_EOK)
+    {
+        prop->touch_dev = RT_NULL;
+        return;
+    }
 
     touch_dev->enabled = RT_TRUE;
     touch_dev->handler.idev = idev;
@@ -204,31 +224,48 @@ void input_touch_register(struct rt_input_device *idev)
     rt_input_add_handler(&touch_dev->handler);
 }
 
-void input_touch_unregister(struct rt_input_device *idev)
+rt_err_t input_touch_unregister(struct rt_input_device *idev)
 {
     struct rt_touch_device *tdev;
     struct input_touch_device *touch_dev;
     struct input_touch_properties *prop = idev->touch;
 
-    if (!prop)
+    if (!prop || !prop->touch_dev)
     {
-        return;
-    }
-
-    if (prop->touch_dev)
-    {
-        goto _end;
+        return RT_EOK;
     }
 
     touch_dev = prop->touch_dev;
     tdev = &touch_dev->parent;
 
+    if (tdev->parent.ref_count)
+    {
+        return -RT_EBUSY;
+    }
+
     rt_input_del_handler(&touch_dev->handler);
     rt_device_unregister(&tdev->parent);
 
-_end:
-    rt_free(idev->touch);
-    idev->touch = RT_NULL;
+    /* rt_input_remove_config() owns the shared allocation. */
+    return RT_EOK;
+}
+
+static void input_touch_parse_axis(struct rt_input_device *idev, rt_uint32_t axis,
+        const char *min_prop, const char *size_prop, const char *fuzz_prop)
+{
+    struct rt_input_absinfo *abs = &idev->absinfo[axis];
+    rt_uint32_t minimum = abs->minimum;
+    rt_uint32_t size = (rt_uint32_t)abs->maximum + 1;
+    rt_uint32_t fuzz = abs->fuzz;
+
+    rt_dm_dev_prop_read_u32(&idev->parent, min_prop, &minimum);
+    rt_dm_dev_prop_read_u32(&idev->parent, size_prop, &size);
+    rt_dm_dev_prop_read_u32(&idev->parent, fuzz_prop, &fuzz);
+
+    if (size > minimum && size <= INT32_MAX)
+    {
+        rt_input_set_absinfo(idev, axis, minimum, size - 1, fuzz, abs->flat);
+    }
 }
 
 static void input_touch_parse(struct rt_input_device *idev,
@@ -236,52 +273,15 @@ static void input_touch_parse(struct rt_input_device *idev,
 {
     rt_bool_t present = RT_TRUE;
     rt_uint32_t axis, axis_x, axis_y;
-    rt_uint32_t minimum, maximum, fuzz;
+    rt_uint32_t maximum, fuzz;
     struct rt_device *dev = &idev->parent;
     struct rt_input_absinfo *absinfo = idev->absinfo;
 
     axis_x = multitouch ? ABS_MT_POSITION_X : ABS_X;
     axis_y = multitouch ? ABS_MT_POSITION_Y : ABS_Y;
 
-    if ((present = rt_dm_dev_prop_read_u32(dev, "touchscreen-min-x", &minimum)))
-    {
-        minimum = absinfo[axis_x].minimum;
-    }
-
-    if ((present |= rt_dm_dev_prop_read_u32(dev, "touchscreen-size-x", &maximum)))
-    {
-        maximum = absinfo[axis_x].maximum + 1;
-    }
-
-    if ((present |= rt_dm_dev_prop_read_u32(dev, "touchscreen-fuzz-x", &fuzz)))
-    {
-        fuzz = absinfo[axis_x].fuzz;
-    }
-
-    if (present)
-    {
-        rt_input_set_absinfo(idev, axis_x, minimum, maximum - 1, fuzz, 0);
-    }
-
-    if ((present = rt_dm_dev_prop_read_u32(dev, "touchscreen-min-y", &minimum)))
-    {
-        minimum = absinfo[axis_y].minimum;
-    }
-
-    if ((present |= rt_dm_dev_prop_read_u32(dev, "touchscreen-size-y", &maximum)))
-    {
-        maximum = absinfo[axis_y].maximum + 1;
-    }
-
-    if ((present |= rt_dm_dev_prop_read_u32(dev, "touchscreen-fuzz-y", &fuzz)))
-    {
-        fuzz = absinfo[axis_y].fuzz;
-    }
-
-    if (present)
-    {
-        rt_input_set_absinfo(idev, axis_y, minimum, maximum - 1, fuzz, 0);
-    }
+    input_touch_parse_axis(idev, axis_x, "touchscreen-min-x", "touchscreen-size-x", "touchscreen-fuzz-x");
+    input_touch_parse_axis(idev, axis_y, "touchscreen-min-y", "touchscreen-size-y", "touchscreen-fuzz-y");
 
     axis = multitouch ? ABS_MT_PRESSURE : ABS_PRESSURE;
 
@@ -339,7 +339,7 @@ rt_err_t rt_input_setup_touch(struct rt_input_device *idev,
     struct input_touch_device *touch_dev;
     struct input_touch_properties *prop;
 
-    if (!idev || idev->touch)
+    if (!idev || !idev->absinfo || idev->touch)
     {
         return -RT_EINVAL;
     }
@@ -370,6 +370,8 @@ rt_err_t rt_input_setup_touch(struct rt_input_device *idev,
     if (info)
     {
         rt_size_t points_nr = rt_max_t(rt_uint32_t, num_slots, 1);
+        const struct rt_input_absinfo *x = &idev->absinfo[multitouch ? ABS_MT_POSITION_X : ABS_X];
+        const struct rt_input_absinfo *y = &idev->absinfo[multitouch ? ABS_MT_POSITION_Y : ABS_Y];
 
         touch_dev = (void *)prop + sizeof(*prop);
         prop->touch_dev = touch_dev;
@@ -383,8 +385,8 @@ rt_err_t rt_input_setup_touch(struct rt_input_device *idev,
 
         info = &touch_dev->parent.info;
         info->point_num = info->point_num ? : prop->num_slots;
-        info->range_x = info->range_x ? : prop->max_x;
-        info->range_y = info->range_y ? : prop->max_y;
+        info->range_x = info->range_x ? : x->maximum - x->minimum + 1;
+        info->range_y = info->range_y ? : y->maximum - y->minimum + 1;
     }
 
     return RT_EOK;

@@ -183,10 +183,10 @@ static rt_err_t rpi_ts_probe(struct rt_platform_device *pdev)
     }
 
     rt_input_set_absinfo(&rts->parent,
-            ABS_MT_POSITION_X, 0, RPI_TS_DEFAULT_WIDTH, 0, 0);
+            ABS_MT_POSITION_X, 0, RPI_TS_DEFAULT_WIDTH - 1, 0, 0);
 
     rt_input_set_absinfo(&rts->parent,
-            ABS_MT_POSITION_Y, 0, RPI_TS_DEFAULT_HEIGHT, 0, 0);
+            ABS_MT_POSITION_Y, 0, RPI_TS_DEFAULT_HEIGHT - 1, 0, 0);
 
     if ((err = rt_input_setup_polling(&rts->parent, rpi_ts_poll)))
     {
@@ -237,8 +237,11 @@ static rt_err_t rpi_ts_remove(struct rt_platform_device *pdev)
     struct rt_device *dev = &pdev->parent;
     struct rpi_ts *rts = dev->user_data;
 
+    if (rt_input_device_unregister(&rts->parent))
+    {
+        return -RT_EBUSY;
+    }
     rt_dm_dev_unbind_fwdata(dev, RT_NULL);
-    rt_input_device_unregister(&rts->parent);
 
     rt_dma_free_coherent(dev, ARCH_PAGE_SIZE, rts->fw_regs, rts->fw_regs_phys);
 

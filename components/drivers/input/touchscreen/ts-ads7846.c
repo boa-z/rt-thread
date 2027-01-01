@@ -257,9 +257,10 @@ static void ads7846_apply_legacy_swap_xy(struct rt_input_device *idev,
     if (prop->touch_dev)
     {
         struct rt_touch_device *tdev = prop->touch_dev;
+        rt_int32_t range_x = tdev->info.range_x;
 
-        tdev->info.range_x = prop->max_x;
-        tdev->info.range_y = prop->max_y;
+        tdev->info.range_x = tdev->info.range_y;
+        tdev->info.range_y = range_x;
     }
 }
 
@@ -1141,11 +1142,14 @@ static rt_err_t ads7846_remove(struct rt_spi_device *spi_dev)
 {
     struct ads7846 *ts = spi_dev->parent.user_data;
 
+    if (rt_input_device_unregister(&ts->parent))
+    {
+        return -RT_EBUSY;
+    }
+
 #ifdef RT_USING_PM
     rt_pm_device_unregister(&ts->parent.parent);
 #endif
-
-    rt_input_device_unregister(&ts->parent);
 
     ads7846_disable(ts);
 

@@ -23,7 +23,7 @@ static struct rt_dm_ida input_ida = RT_DM_IDA_INIT(INPUT);
 
 #ifdef RT_INPUT_TOUCHSCREEN
 extern void input_touch_register(struct rt_input_device *idev);
-extern void input_touch_unregister(struct rt_input_device *idev);
+extern rt_err_t input_touch_unregister(struct rt_input_device *idev);
 #endif
 
 #ifdef RT_INPUT_UAPI
@@ -121,11 +121,14 @@ rt_err_t rt_input_device_unregister(struct rt_input_device *idev)
         return -RT_EINVAL;
     }
 
+#ifdef RT_INPUT_TOUCHSCREEN
+    if (input_touch_unregister(idev) != RT_EOK)
+    {
+        return -RT_EBUSY;
+    }
+#endif
 #ifdef RT_INPUT_UAPI
     input_uapi_finit(idev);
-#endif
-#ifdef RT_INPUT_TOUCHSCREEN
-    input_touch_unregister(idev);
 #endif
     rt_input_remove_config(idev);
 
