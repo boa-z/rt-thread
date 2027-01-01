@@ -36,26 +36,33 @@ void i2c_bus_scan_clients(struct rt_i2c_bus_device *bus)
             else
             {
                 /* Maybe in i2c-mux */
-                i2c_client_np = rt_ofw_get_next_child(child_np, RT_NULL);
+                i2c_client_np = rt_ofw_get_next_available_child(child_np, RT_NULL);
 
-                if (!rt_ofw_prop_read_bool(i2c_client_np, "compatible"))
+                if (!i2c_client_np || !rt_ofw_prop_read_bool(i2c_client_np, "compatible"))
                 {
-                    continue;
+                    goto _next_client;
                 }
+            }
+
+            /* Never publish an uninitialized or truncated client address. */
+            if (rt_ofw_prop_read_u32(i2c_client_np, "reg", &client_addr) ||
+                client_addr > RT_UINT16_MAX)
+            {
+                goto _next_client;
             }
 
             client = rt_calloc(1, sizeof(*client));
 
             if (!client)
             {
-                rt_ofw_node_put(i2c_client_np);
-                LOG_E("Not memory to create i2c client: %s",
-                        rt_ofw_node_full_name(i2c_client_np));
-
+                LOG_E("Cannot allocate I2C client: %s", rt_ofw_node_full_name(i2c_client_np));
+                if (i2c_client_np != child_np)
+                {
+                    rt_ofw_node_put(i2c_client_np);
+                }
+                rt_ofw_node_put(child_np);
                 return;
             }
-
-            rt_ofw_prop_read_u32(i2c_client_np, "reg", &client_addr);
 
             client->parent.ofw_node = i2c_client_np;
             client->name = rt_ofw_node_name(i2c_client_np);
@@ -69,6 +76,7 @@ void i2c_bus_scan_clients(struct rt_i2c_bus_device *bus)
 
             rt_i2c_device_register(client);
 
+        _next_client:
             if (i2c_client_np != child_np)
             {
                 rt_ofw_node_put(i2c_client_np);
