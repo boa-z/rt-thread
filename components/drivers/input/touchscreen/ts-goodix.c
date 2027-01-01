@@ -76,11 +76,11 @@ struct goodix_ts
     rt_uint8_t contact_size;
     rt_bool_t use_irq;
     rt_bool_t force_polling;
-    rt_bool_t irq_sem_inited;
     rt_bool_t active_slots[GOODIX_MAX_CONTACTS];
 
     struct rt_thread *worker;
     struct rt_semaphore irq_sem;
+    struct rt_mutex report_lock;
     volatile rt_uint32_t irq_count;
     volatile rt_uint32_t handle_count;
 
@@ -563,7 +563,6 @@ static rt_err_t goodix_read_config(struct goodix_ts *ts)
 
     if (err)
     {
-        ts->max_touch_num = GOODIX_MAX_CONTACTS;
         return err;
     }
 
@@ -590,11 +589,6 @@ static rt_err_t goodix_read_config(struct goodix_ts *ts)
 
     ts->max_touch_num = config[MAX_CONTACTS_LOC] & 0x0f;
     ts->irq_mode = goodix_irq_modes[config[TRIGGER_LOC] & 0x03];
-
-    if (!ts->max_touch_num)
-    {
-        ts->max_touch_num = GOODIX_MAX_CONTACTS;
-    }
 
     x_max = goodix_get_le16(&config[RESOLUTION_LOC]);
     y_max = goodix_get_le16(&config[RESOLUTION_LOC + 2]);
@@ -649,6 +643,8 @@ static rt_err_t goodix_ts_read_input_report(struct goodix_ts *ts, rt_uint8_t *da
 
             if (touch_num > ts->max_touch_num)
             {
+                /* Discard the invalid report so INT can deassert. */
+                goodix_i2c_write_u8(ts->client, GOODIX_READ_COOR_ADDR, 0);
                 return -RT_EINVAL;
             }
 
@@ -754,7 +750,7 @@ static rt_err_t goodix_process_events(struct goodix_ts *ts)
     return RT_EOK;
 }
 
-static void goodix_handle_events(struct goodix_ts *ts)
+static rt_err_t goodix_handle_events(struct goodix_ts *ts)
 {
     rt_err_t err;
 
@@ -762,7 +758,7 @@ static void goodix_handle_events(struct goodix_ts *ts)
 
     if (err)
     {
-        return;
+        return err;
     }
 
     ++ts->handle_count;
@@ -772,6 +768,13 @@ static void goodix_handle_events(struct goodix_ts *ts)
     {
         LOG_D("failed to clear coordinate status: %s", rt_strerror(err));
     }
+
+    return err;
+}
+
+static rt_bool_t goodix_level_irq(struct goodix_ts *ts)
+{
+    return ts->irq_mode == PIN_IRQ_MODE_LOW_LEVEL || ts->irq_mode == PIN_IRQ_MODE_HIGH_LEVEL;
 }
 
 static void goodix_worker_entry(void *param)
@@ -780,9 +783,24 @@ static void goodix_worker_entry(void *param)
 
     while (RT_TRUE)
     {
-        rt_sem_take(&ts->irq_sem, RT_WAITING_FOREVER);
+        rt_err_t err;
 
-        goodix_handle_events(ts);
+        if (rt_sem_take(&ts->irq_sem, RT_WAITING_FOREVER) != RT_EOK ||
+            rt_mutex_take(&ts->report_lock, RT_WAITING_FOREVER) != RT_EOK)
+        {
+            continue;
+        }
+        err = goodix_handle_events(ts);
+
+        if (ts->use_irq && goodix_level_irq(ts))
+        {
+            if (err)
+            {
+                rt_thread_mdelay(GOODIX_I2C_RETRY_DELAY_MS);
+            }
+            rt_pin_irq_enable(ts->irq_pin, RT_TRUE);
+        }
+        rt_mutex_release(&ts->report_lock);
     }
 }
 
@@ -790,6 +808,11 @@ static void goodix_irq_callback(void *param)
 {
     struct goodix_ts *ts = param;
 
+    /* A level stays asserted until the worker acknowledges the report. */
+    if (goodix_level_irq(ts))
+    {
+        rt_pin_irq_enable(ts->irq_pin, RT_FALSE);
+    }
     ++ts->irq_count;
     rt_sem_release(&ts->irq_sem);
 }
@@ -798,7 +821,8 @@ static void goodix_poll(struct rt_input_device *idev)
 {
     struct goodix_ts *ts = rt_container_of(idev, struct goodix_ts, parent);
 
-    goodix_handle_events(ts);
+    /* The input poll timer can run in interrupt context. */
+    rt_sem_release(&ts->irq_sem);
 }
 
 static rt_err_t goodix_setup_polling(struct goodix_ts *ts)
@@ -874,7 +898,6 @@ static rt_err_t goodix_probe(struct rt_i2c_client *client)
 
     ts->client = client;
     ts->contact_size = GOODIX_CONTACT_SIZE;
-    ts->irq_mode = PIN_IRQ_MODE_FALLING;
     ts->chip = rt_i2c_client_id_data(client);
 
     if (!ts->chip)
@@ -987,7 +1010,7 @@ static rt_err_t goodix_probe(struct rt_i2c_client *client)
 
     if (err)
     {
-        goto _disable_supply;
+        goto _remove_input;
     }
 
     rt_input_set_absinfo(&ts->parent, ABS_MT_POSITION_X, 0, GOODIX_MAX_WIDTH - 1, 0, 0);
@@ -995,22 +1018,22 @@ static rt_err_t goodix_probe(struct rt_i2c_client *client)
     rt_input_set_absinfo(&ts->parent, ABS_MT_TOUCH_MAJOR, 0, 255, 0, 0);
     rt_input_set_absinfo(&ts->parent, ABS_MT_WIDTH_MAJOR, 0, 255, 0, 0);
 
+    /* Establish the axes before applying orientation and creating touchN. */
+    if ((err = goodix_read_config(ts)))
+    {
+        LOG_W("failed to read configuration: %s, using polling mode", rt_strerror(err));
+        ts->max_touch_num = GOODIX_MAX_CONTACTS;
+        ts->force_polling = RT_TRUE;
+    }
     goodix_parse_panel_size(ts, dev);
 
     touch_info.type = RT_TOUCH_TYPE_CAPACITANCE;
     touch_info.vendor = RT_TOUCH_VENDOR_GT;
-    touch_info.point_num = GOODIX_MAX_CONTACTS;
+    touch_info.point_num = ts->max_touch_num;
 
     if ((err = rt_input_setup_touch(&ts->parent, GOODIX_MAX_CONTACTS, &touch_info)))
     {
         goto _remove_input;
-    }
-
-    if ((err = goodix_read_config(ts)))
-    {
-        LOG_W("failed to read configuration: %s, use falling-edge IRQ",
-              rt_strerror(err));
-        ts->irq_mode = PIN_IRQ_MODE_FALLING;
     }
 
     err = rt_sem_init(&ts->irq_sem, "goodix", 0, RT_IPC_FLAG_FIFO);
@@ -1019,19 +1042,17 @@ static rt_err_t goodix_probe(struct rt_i2c_client *client)
     {
         goto _remove_input;
     }
-    ts->irq_sem_inited = RT_TRUE;
+    rt_mutex_init(&ts->report_lock, "goodix", RT_IPC_FLAG_PRIO);
 
-    if (ts->force_polling)
+    ts->worker = rt_thread_create(rt_dm_dev_get_name(dev), goodix_worker_entry,
+                                  ts, DM_THREAD_STACK_SIZE, RT_THREAD_PRIORITY_MAX / 2, 10);
+    if (!ts->worker)
     {
-        LOG_W("INT address selection failed, using %d ms polling at 0x%02x",
-              GOODIX_POLL_INTERVAL_MS, ts->client->client_addr);
-        err = -RT_ENOSYS;
-    }
-    else
-    {
-        err = goodix_request_irq(ts);
+        err = -RT_ENOMEM;
+        goto _detach_ipc;
     }
 
+    err = ts->force_polling ? -RT_ENOSYS : goodix_request_irq(ts);
     if (err)
     {
         if (!ts->force_polling)
@@ -1040,69 +1061,40 @@ static rt_err_t goodix_probe(struct rt_i2c_client *client)
                   (long)ts->irq_pin, rt_strerror(err));
         }
 
-        rt_sem_detach(&ts->irq_sem);
-        ts->irq_sem_inited = RT_FALSE;
-
+        /* Coalesce timer ticks when a transfer takes longer than one period. */
+        rt_sem_control(&ts->irq_sem, RT_IPC_CMD_SET_VLIMIT, (void *)1);
         if ((err = goodix_setup_polling(ts)))
         {
-            goto _remove_input;
+            goto _delete_worker;
         }
-
-        ts->use_irq = RT_FALSE;
     }
     else
     {
         ts->use_irq = RT_TRUE;
-
-        ts->worker = rt_thread_create(rt_dm_dev_get_name(dev), goodix_worker_entry,
-                                      ts, DM_THREAD_STACK_SIZE, RT_THREAD_PRIORITY_MAX / 2, 10);
-
-        if (!ts->worker)
-        {
-            rt_pin_irq_enable(ts->irq_pin, RT_FALSE);
-            rt_pin_detach_irq(ts->irq_pin);
-            rt_sem_detach(&ts->irq_sem);
-            ts->irq_sem_inited = RT_FALSE;
-            ts->use_irq = RT_FALSE;
-
-            if ((err = goodix_setup_polling(ts)))
-            {
-                goto _remove_input;
-            }
-        }
     }
 
     if ((err = rt_input_device_register(&ts->parent)))
     {
-        goto _remove_input;
+        goto _delete_worker;
     }
 
-    if (ts->worker)
-    {
-        rt_thread_startup(ts->worker);
-    }
+    rt_thread_startup(ts->worker);
 
     return RT_EOK;
 
-_remove_input:
-    if (ts->use_irq && ts->irq_pin >= 0)
+_delete_worker:
+    if (ts->use_irq)
     {
         rt_pin_irq_enable(ts->irq_pin, RT_FALSE);
         rt_pin_detach_irq(ts->irq_pin);
     }
+    rt_thread_delete(ts->worker);
 
-    if (ts->worker)
-    {
-        rt_thread_delete(ts->worker);
-        ts->worker = RT_NULL;
-    }
+_detach_ipc:
+    rt_mutex_detach(&ts->report_lock);
+    rt_sem_detach(&ts->irq_sem);
 
-    if (ts->irq_sem_inited)
-    {
-        rt_sem_detach(&ts->irq_sem);
-        ts->irq_sem_inited = RT_FALSE;
-    }
-
+_remove_input:
     rt_input_remove_config(&ts->parent);
 
 _disable_supply:
@@ -1137,25 +1129,29 @@ static rt_err_t goodix_remove(struct rt_i2c_client *client)
         return RT_EOK;
     }
 
+    /* Finish any in-flight report before unregistering the input handlers. */
+    if (rt_thread_self() == ts->worker || rt_mutex_take(&ts->report_lock, RT_WAITING_FOREVER))
+    {
+        return -RT_EBUSY;
+    }
+    if (rt_input_device_unregister(&ts->parent))
+    {
+        rt_mutex_release(&ts->report_lock);
+        return -RT_EBUSY;
+    }
+
     client->parent.user_data = RT_NULL;
 
-    if (ts->use_irq && ts->irq_pin >= 0)
+    if (ts->use_irq)
     {
         rt_pin_irq_enable(ts->irq_pin, RT_FALSE);
         rt_pin_detach_irq(ts->irq_pin);
     }
 
-    if (ts->worker)
-    {
-        rt_thread_delete(ts->worker);
-    }
-
-    if (ts->irq_sem_inited)
-    {
-        rt_sem_detach(&ts->irq_sem);
-    }
-
-    rt_input_device_unregister(&ts->parent);
+    rt_thread_delete(ts->worker);
+    rt_mutex_release(&ts->report_lock);
+    rt_mutex_detach(&ts->report_lock);
+    rt_sem_detach(&ts->irq_sem);
 
     if (ts->supply)
     {
