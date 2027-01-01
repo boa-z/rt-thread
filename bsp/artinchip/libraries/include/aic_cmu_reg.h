@@ -27,8 +27,8 @@
 #define AIC_CMU_GPAI_REG  0x9a4U
 #define AIC_CMU_TSEN_REG  0x9acU
 
-#define AIC_CMU_PWM_REG      0x990U
-#define AIC_CMU_PWM_DIV_MASK 0x1fU
+#define AIC_CMU_PWM_REG         0x990U
+#define AIC_CMU_MODULE_DIV_MASK 0x1fU
 
 #define AIC_CMU_CAN_REG(n) (0x980U + (n) * 4U)
 
@@ -78,6 +78,7 @@
 rt_err_t aic_pll_start(rt_ubase_t pll, rt_uint32_t factors, rt_uint32_t frac, rt_uint32_t sdm);
 void aic_cmu_enable(rt_ubase_t address, rt_uint32_t gates);
 void aic_peripheral_clock_init(void);
+rt_err_t aic_gmac_clock_enable(void);
 rt_uint32_t aic_pwm_clock_rate(void);
 
 #endif /* __AIC_CMU_REG_H__ */

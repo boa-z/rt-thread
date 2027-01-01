@@ -10,6 +10,7 @@
 #include <interrupt.h>
 #include "board.h"
 #include "aic_dma_cache.h"
+#include "aic_cmu_reg.h"
 
 /* D13x EMAC and D21x GMAC0, external RMII clock. Enhanced descriptors are chained
  * explicitly so each descriptor and each packet owns whole cache lines. */
@@ -353,6 +354,12 @@ static int aic_gmac_init(void)
     if (reset < 0)
     {
         return -RT_EINVAL;
+    }
+    ret = aic_gmac_clock_enable();
+    if (ret != RT_EOK)
+    {
+        rt_kprintf("GMAC0: cannot supply RMII clocks\n");
+        return ret;
     }
     aic_write32(SYSCFG_GMAC0, (aic_read32(SYSCFG_GMAC0) & ~7U) | RMII_EXTERNAL);
     aic_write32(MAC_CFG, MAC_RESET);

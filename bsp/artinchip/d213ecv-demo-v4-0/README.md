@@ -28,7 +28,7 @@ See the [official board documentation](https://aicdoc.artinchip.com/topics/produ
 | FinSH/MSH | Enabled by default |
 | Heap and device framework | Enabled by default |
 
-UART0 is intended for an interactive console. Sustained input or long scheduling delays may cause data loss. DMA and flow control are not supported. The BSP provides the clock, reset and pin configuration required by UART0; the bootloader sets up DDR and system PLLs. Enabling LVDS1 gives the BSP control of the display PLL_FRA2.
+UART0 is intended for an interactive console. Sustained input or long scheduling delays may cause data loss. Console TX uses polling. Flow control is unavailable. The BSP provides the clock, reset and pin configuration required by UART0; the bootloader sets up DDR and system PLLs. Enabling LVDS1 gives the BSP control of the display PLL_FRA2.
 
 ## Build and configuration
 
@@ -88,6 +88,8 @@ Generate `rtconfig.h` with the configuration tools rather than editing it direct
 | `BSP_UART_CLK_FREQ` | 48000000 | UART0 input clock in Hz |
 | `BSP_CLINT_FREQ` | 4000000 | CLINT timebase in Hz |
 
+DMA peripherals select RT_USING_CACHE. The BSP implements RT-Thread’s rt_hw_cpu_dcache_ops and rt_hw_cpu_dcache_clean_and_invalidate hooks. DMA buffers must own complete cache lines, including any padding at the end.
+
 BSP_USING_DMA_MEMCPY enables GPDMA channels 3–7. In thread context, submit disjoint RAM regions that own whole cache lines with aic_dma_copy_start. Call aic_dma_copy_finish for each ticket with a timeout in ticks. On -RT_EBUSY retain both buffers and retry the same ticket until hardware stops. SPI and audio retain channels 0–2.
 
 Use `aic_dma_copyv_start` for 1–8 segments on one channel with one ticket. Sources may repeat. Destinations must be disjoint from each other and from every source. Reuse the segment list after submission, but retain all data buffers until `aic_dma_copy_finish` releases the job. A timeout or transfer error may leave partial writes.
@@ -95,6 +97,8 @@ Use `aic_dma_copyv_start` for 1–8 segments on one channel with one ticket. Sou
 I²C defaults to 100 kHz. Use rt_i2c_control with RT_I2C_CTRL_SET_MAX_HZ to set a per-bus ceiling for the next transfer. With 24 MHz APB1, rates are capped at 400 kHz. Transfers below 200 Hz return -RT_EINVAL. Read bus->config.usage_freq for the programmed rate.
 
 BSP_USING_CLOCK_TIMER reserves PWM1 for system clock events. Open timer2 for one-shot and periodic operation, elapsed time and stop control on PWM2. The default is 1 MHz. Frequencies from 25 kHz to 1 MHz must divide the module clock exactly. Neither timer needs pins. Backlight PWM remains available.
+
+The BSP reads the loader’s PLL_INT1 and PLL_FRA0 settings without retuning either PLL. PWM runs at up to 100 MHz, GE and DE at up to 200 MHz, QSPI at up to 50 MHz and SDMC1 at up to 100 MHz. These modules also support the 24 MHz bypass. GMAC0 requires exact 50 MHz and 25 MHz clocks from PLL_INT1 and skips registration in bypass mode.
 
 ADC v2 supports synchronous software sequences only. Run `adc probe tsen` and `adc seq 50 0 1` for both raw samples in channel order.
 
@@ -210,7 +214,7 @@ If the drive appears in `list device` but the root directory is unavailable, che
 
 ## LVDS1 display
 
-`BSP_USING_LVDS1` targets the 7-inch single-link VESA-24 panel in the schematic with the Luban-Lite 1024×600 timing. PLL_FRA2 supplies the 364 MHz serial clock for a 52 MHz pixel clock and approximately 60 Hz refresh. DE divides the 1.2 GHz PLL_INT1 by six. A board pull-up holds LCD_SLEEP high. The application controls the backlight through PWM3_B as described under Peripheral usage.
+`BSP_USING_LVDS1` targets the 7-inch single-link VESA-24 panel in the schematic with the Luban-Lite 1024×600 timing. PLL_FRA2 supplies the 364 MHz serial clock for a 52 MHz pixel clock and approximately 60 Hz refresh. At 1.2 GHz, DE divides PLL_INT1 by six. A board pull-up holds LCD_SLEEP high. The application controls the backlight through PWM3_B as described under Peripheral usage.
 
 Find `lcd` with `rt_device_find` and use `RTGRAPHIC_CTRL_GET_INFO` to obtain the default single RGB565 framebuffer. It occupies 1200 KiB of DDR with a pitch of 2048 bytes. After drawing, pass a `struct rt_device_rect_info` to `RTGRAPHIC_CTRL_RECT_UPDATE` to write back the affected cache lines or pass `RT_NULL` for the full frame. Threads can wait for the next vertical blank with `RTGRAPHIC_CTRL_WAIT_VSYNC`.
 
@@ -222,7 +226,7 @@ For panels with a GT911, enable GPIO, I²C3 and `BSP_USING_GT911`. PA.8 drives r
 
 The port requires LVGL 9.x starting at 9.6 and was tested with v9.6.1. With the RT-Thread Env package index installed, enable `PKG_USING_LVGL` in `scons --menuconfig` and select the LVGL v9.6.1 tag. If the index only offers `latest` for recent versions, select it and pin the downloaded package to v9.6.1. `BSP_USING_LVGL` enables LVDS1 and double buffering. Save the configuration and run `pkgs --update`. For `latest`, run `git -C packages/LVGL-latest fetch --tags origin` and `git -C packages/LVGL-latest switch --detach v9.6.1`. Build with `scons --pyconfig-silent` and `scons -j8`. The package provides the LVGL thread and timer loop. Implement `void lv_user_gui_init(void)` in the application, check `lv_display_get_default()` before creating widgets and enable the backlight through channel 3 of `pwm0`. The LVGL input callback polls `touch` and requires exclusive access.
 
-`BSP_USING_GE` requires PLL_INT1 at 1.2 GHz. LVGL uses the display sync callback to copy aligned RGB565 regions between frames with GE. Widget drawing and the copy fallback use software rendering. For standalone `aic_ge_rgb565` calls, specify width, height and stride in pixels. Align every row address and row byte count to 64 bytes. Use disjoint buffers for copies or pass a null source for a solid `0xAARRGGBB` fill.
+`BSP_USING_GE` uses a clock of up to 200 MHz. LVGL uses the display sync callback to copy aligned RGB565 regions between frames with GE. Widget drawing and the copy fallback use software rendering. For standalone `aic_ge_rgb565` calls, specify width, height and stride in pixels. Align every row address and row byte count to 64 bytes. Use disjoint buffers for copies or pass a null source for a solid `0xAARRGGBB` fill.
 
 ## References and license
 

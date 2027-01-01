@@ -29,6 +29,7 @@
 #define FORMAT_RGB565 (0x0eU << 8)
 
 static struct rt_mutex ge_lock;
+static rt_bool_t ge_ready;
 
 static rt_err_t ge_wait(void)
 {
@@ -71,6 +72,11 @@ rt_err_t aic_ge_rgb565(void *dst, const void *src, rt_uint32_t stride,
     {
         return ret;
     }
+    if (!ge_ready)
+    {
+        rt_mutex_release(&ge_lock);
+        return -RT_EIO;
+    }
     for (rt_size_t offset = 0; offset < span; offset += pitch)
     {
         if (src)
@@ -94,7 +100,7 @@ rt_err_t aic_ge_rgb565(void *dst, const void *src, rt_uint32_t stride,
     if (ret != RT_EOK)
     {
         /* Stop outstanding writes before allowing a CPU fallback. */
-        aic_ge_reset();
+        ge_ready = aic_ge_reset() == RT_EOK;
     }
     for (rt_size_t offset = 0; offset < span; offset += pitch)
     {
@@ -106,7 +112,13 @@ rt_err_t aic_ge_rgb565(void *dst, const void *src, rt_uint32_t stride,
 
 static int ge_init(void)
 {
-    aic_ge_reset();
-    return rt_mutex_init(&ge_lock, "ge", RT_IPC_FLAG_PRIO);
+    rt_err_t ret = rt_mutex_init(&ge_lock, "ge", RT_IPC_FLAG_PRIO);
+
+    if (ret == RT_EOK)
+    {
+        ret = aic_ge_reset();
+        ge_ready = ret == RT_EOK;
+    }
+    return ret;
 }
 INIT_DEVICE_EXPORT(ge_init);

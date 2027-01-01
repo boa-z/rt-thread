@@ -17,32 +17,33 @@
 
 #define AIC_CMU_DELAY_US 30
 
-void aic_cmu_enable(rt_ubase_t address, rt_uint32_t gates)
+static void cmu_release_reset(rt_ubase_t address)
 {
-    rt_uint32_t value;
     rt_base_t level;
 
+    rt_hw_us_delay(AIC_CMU_DELAY_US);
     level = rt_hw_interrupt_disable();
-    value = aic_read32(address) | gates;
-    aic_write32(address, value);
+    aic_write32(address, aic_read32(address) | AIC_CMU_RESET_N);
     rt_hw_interrupt_enable(level);
-
-    riscv_timer_us_delay(AIC_CMU_DELAY_US);
-
-    level = rt_hw_interrupt_disable();
-    value = aic_read32(address) | AIC_CMU_RESET_N;
-    aic_write32(address, value);
-    rt_hw_interrupt_enable(level);
-
-    riscv_timer_us_delay(AIC_CMU_DELAY_US);
+    rt_hw_us_delay(AIC_CMU_DELAY_US);
 }
 
-/* D21x User Manual 7.1.5.3. PLL_FRA0 also drives DDR. Read the loader's
- * factors without retuning the PLL, including the OSC24M bypass case. */
-static rt_uint64_t aic_pll_fra0_rate(void)
+void aic_cmu_enable(rt_ubase_t address, rt_uint32_t gates)
 {
-    rt_uint32_t pll = aic_read32(AIC_CMU_BASE + AIC_CMU_PLL_FRA0_GEN);
-    rt_uint32_t frac = aic_read32(AIC_CMU_BASE + AIC_CMU_PLL_FRA0_CFG);
+    rt_base_t level = rt_hw_interrupt_disable();
+
+    aic_write32(address, aic_read32(address) | gates);
+    rt_hw_interrupt_enable(level);
+    cmu_release_reset(address);
+}
+
+/* D13x 8.1 and D21x 7.1. Read the loader's PLL_INT1 and PLL_FRA0
+ * without retuning shared clocks. Round fractional rates up so storage
+ * dividers never exceed a device's frequency limit. */
+static rt_uint64_t cmu_pll_rate(rt_uint32_t reg)
+{
+    const rt_uint32_t ready = AIC_CMU_PLL_ENABLE | AIC_CMU_PLL_SYS_OUT | AIC_CMU_PLL_LOCK;
+    rt_uint32_t pll = aic_read32(AIC_CMU_BASE + reg);
     rt_uint32_t div = (pll & 1U) + 1;
     rt_uint64_t rate = 24000000ULL;
 
@@ -50,24 +51,31 @@ static rt_uint64_t aic_pll_fra0_rate(void)
     {
         return rate;
     }
-    if (pll & AIC_CMU_PLL_USE_M)
+    if ((pll & ready) != ready)
+    {
+        return 0;
+    }
+    if (reg == AIC_CMU_PLL_INT1_GEN || (pll & AIC_CMU_PLL_USE_M))
     {
         div *= ((pll >> 4) & 3U) + 1;
     }
     rate *= ((pll >> 8) & 0xffU) + 1;
-    if (frac & AIC_CMU_FRAC_EN)
+    if (reg == AIC_CMU_PLL_FRA0_GEN)
     {
-        rate += 24000000ULL * (frac & AIC_CMU_FRAC_MASK) / AIC_CMU_FRAC_MASK;
+        rt_uint32_t frac = aic_read32(AIC_CMU_BASE + AIC_CMU_PLL_FRA0_CFG);
+
+        if (frac & AIC_CMU_FRAC_EN)
+        {
+            rate += (24000000ULL * (frac & AIC_CMU_FRAC_MASK) + AIC_CMU_FRAC_MASK - 1) /
+                    AIC_CMU_FRAC_MASK;
+        }
     }
     return (rate + div - 1) / div;
 }
 
-/* QSPI and SDMC have a five-bit linear divider. Round up so the device
- * clock never exceeds the requested limit. Return zero if unreachable. */
-rt_uint32_t aic_storage_clock_enable(rt_uint32_t reg, rt_uint32_t max_hz)
+/* Linear module dividers encode divisors 1..32. Zero means unavailable. */
+static rt_uint32_t cmu_divisor(rt_uint64_t rate, rt_uint32_t max_hz)
 {
-    rt_ubase_t addr = AIC_CMU_BASE + reg;
-    rt_uint64_t rate = aic_pll_fra0_rate();
     rt_uint64_t div;
 
     if (!max_hz)
@@ -75,24 +83,74 @@ rt_uint32_t aic_storage_clock_enable(rt_uint32_t reg, rt_uint32_t max_hz)
         return 0;
     }
     div = (rate + max_hz - 1) / max_hz;
-    if (div > 32)
+    return div <= AIC_CMU_MODULE_DIV_MASK + 1 ? div : 0;
+}
+
+#define MODULE_GATES (AIC_CMU_BUS_GATE | AIC_CMU_MODULE_GATE)
+
+static rt_err_t cmu_module_start(rt_uint32_t reg, rt_uint32_t div, rt_bool_t reset)
+{
+    rt_ubase_t addr = AIC_CMU_BASE + reg;
+    rt_uint32_t mask = MODULE_GATES | AIC_CMU_RESET_N | AIC_CMU_MODULE_DIV_MASK;
+    rt_uint32_t value;
+    rt_base_t level;
+
+    if (!div || div > AIC_CMU_MODULE_DIV_MASK + 1)
+    {
+        return -RT_EINVAL;
+    }
+    level = rt_hw_interrupt_disable();
+    value = (aic_read32(addr) & ~AIC_CMU_MODULE_DIV_MASK) | (div - 1) | MODULE_GATES;
+    if (reset)
+    {
+        value &= ~AIC_CMU_RESET_N;
+    }
+    aic_write32(addr, value);
+    /* Do not release a reset consumer with a rejected divider. */
+    if ((aic_read32(addr) & mask) != (value & mask))
+    {
+        rt_hw_interrupt_enable(level);
+        return -RT_EIO;
+    }
+    rt_hw_interrupt_enable(level);
+    cmu_release_reset(addr);
+    if ((aic_read32(addr) & mask) != (MODULE_GATES | AIC_CMU_RESET_N | (div - 1)))
+    {
+        return -RT_EIO;
+    }
+    return RT_EOK;
+}
+
+rt_uint32_t aic_storage_clock_enable(rt_uint32_t reg, rt_uint32_t max_hz)
+{
+    rt_uint64_t rate;
+    rt_uint32_t div;
+
+    if (reg != AIC_CMU_QSPI_REG(0) && reg != AIC_CMU_QSPI_REG(1) && reg != AIC_CMU_SDMC1_REG)
     {
         return 0;
     }
-    aic_write32(addr, (aic_read32(addr) & ~0x1fU) | (div - 1));
-    aic_cmu_enable(addr, AIC_CMU_BUS_GATE | AIC_CMU_MODULE_GATE);
+    rate = cmu_pll_rate(AIC_CMU_PLL_FRA0_GEN);
+    div = cmu_divisor(rate, max_hz);
+    if (!div || cmu_module_start(reg, div, RT_FALSE) != RT_EOK)
+    {
+        return 0;
+    }
     return (rate + div - 1) / div;
 }
 
 #ifdef BSP_USING_GE
-void aic_ge_reset(void)
+rt_err_t aic_ge_reset(void)
 {
-    rt_ubase_t reg = AIC_CMU_BASE + AIC_CMU_GE_REG;
-    rt_uint32_t gates = AIC_CMU_BUS_GATE | AIC_CMU_MODULE_GATE;
+    rt_uint32_t div = cmu_divisor(cmu_pll_rate(AIC_CMU_PLL_INT1_GEN), 200000000U);
 
-    /* Assert reset before releasing GE at PLL_INT1 / 6 (200 MHz). */
-    aic_write32(reg, gates | 5U);
-    aic_cmu_enable(reg, gates);
+    if (!div)
+    {
+        /* Even a failed recovery must stop outstanding GE writes. */
+        aic_write32(AIC_CMU_BASE + AIC_CMU_GE_REG, MODULE_GATES);
+        return -RT_EIO;
+    }
+    return cmu_module_start(AIC_CMU_GE_REG, div, RT_TRUE);
 }
 #endif
 
@@ -106,29 +164,31 @@ rt_uint32_t aic_pwm_clock_rate(void)
 
 static void pwm_clock_init(void)
 {
-    rt_uint32_t pll = aic_read32(AIC_CMU_BASE + AIC_CMU_PLL_INT1_GEN);
-    rt_ubase_t reg = AIC_CMU_BASE + AIC_CMU_PWM_REG;
-    rt_uint64_t rate = 24000000ULL;
-    rt_uint32_t div;
+    rt_uint64_t rate = cmu_pll_rate(AIC_CMU_PLL_INT1_GEN);
+    rt_uint32_t div = cmu_divisor(rate, 100000000U);
 
-    /* Preserve the loader's PLL. Direct ELF boots may use OSC24M bypass. */
-    if (pll & AIC_CMU_PLL_OUT)
+    pwm_hz = 0;
+    if (div && cmu_module_start(AIC_CMU_PWM_REG, div, RT_FALSE) == RT_EOK)
     {
-        if (!(pll & AIC_CMU_PLL_ENABLE) || !(pll & AIC_CMU_PLL_SYS_OUT))
-        {
-            return;
-        }
-        rate *= ((pll >> 8) & 0xffU) + 1;
-        rate /= ((pll & 1U) + 1) * (((pll >> 4) & 3U) + 1);
+        pwm_hz = rate / div;
     }
-    div = (rate + 99999999U) / 100000000U;
-    if (!div || div > AIC_CMU_PWM_DIV_MASK + 1)
+}
+#endif
+
+#ifdef BSP_USING_GMAC0
+rt_err_t aic_gmac_clock_enable(void)
+{
+    rt_uint64_t rate = cmu_pll_rate(AIC_CMU_PLL_INT1_GEN);
+    rt_uint32_t div = cmu_divisor(rate, 50000000U);
+
+    /* RMII and the RTL8201F reference require exact 50 and 25 MHz. */
+    if (!div || rate != 50000000ULL * div)
     {
-        return;
+        return -RT_EINVAL;
     }
-    aic_write32(reg, (aic_read32(reg) & ~AIC_CMU_PWM_DIV_MASK) | (div - 1));
-    aic_cmu_enable(reg, AIC_CMU_BUS_GATE | AIC_CMU_MODULE_GATE);
-    pwm_hz = rate / div;
+    aic_write32(AIC_CMU_BASE + AIC_CMU_CLK_OUT2, (1U << 16) | (2 * div - 1));
+    aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_SYSCFG_REG, AIC_CMU_BUS_GATE);
+    return cmu_module_start(AIC_CMU_GMAC0_REG, div, RT_TRUE);
 }
 #endif
 
@@ -171,14 +231,6 @@ void aic_peripheral_clock_init(void)
 #ifdef AIC_USING_GPDMA
     aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_DMA_REG, AIC_CMU_BUS_GATE);
 #endif
-
-#ifdef BSP_USING_GMAC0
-    /* PLL_INT1 at 1.2 GHz: 25 MHz PHY crystal input and 50 MHz RMII. */
-    aic_write32(AIC_CMU_BASE + AIC_CMU_CLK_OUT2, (1U << 16) | 47U);
-    aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_SYSCFG_REG, AIC_CMU_BUS_GATE);
-    aic_write32(AIC_CMU_BASE + AIC_CMU_GMAC0_REG, 23U);
-    aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_GMAC0_REG, AIC_CMU_MODULE_GATE | AIC_CMU_BUS_GATE);
-#endif
 }
 
 #if defined(BSP_USING_LVDS0) || defined(BSP_USING_LVDS1) || (defined(AIC_SOC_D21X) && defined(BSP_USING_AUDIO))
@@ -197,7 +249,7 @@ rt_err_t aic_pll_start(rt_ubase_t pll, rt_uint32_t factors, rt_uint32_t frac, rt
     aic_write32(pll + AIC_CMU_PLL_SDM_OFFSET, sdm);
     value = factors | AIC_CMU_PLL_ENABLE;
     aic_write32(pll, value);
-    riscv_timer_us_delay(200);
+    rt_hw_us_delay(200);
     /* D13x 8.1.5.4. Keep consumers on the oscillator if lock fails. */
     rt_uint64_t start = riscv_timer_rdtime();
     while (!(aic_read32(pll) & AIC_CMU_PLL_LOCK))
@@ -228,12 +280,16 @@ rt_err_t aic_pll_start(rt_ubase_t pll, rt_uint32_t factors, rt_uint32_t frac, rt
 rt_err_t aic_lvds_clock_enable(void)
 {
     rt_ubase_t pll = AIC_CMU_BASE + AIC_CMU_PLL_FRA2_GEN;
-    rt_uint32_t gates = AIC_CMU_BUS_GATE | AIC_CMU_MODULE_GATE;
     rt_uint32_t value;
+    rt_uint32_t div = cmu_divisor(cmu_pll_rate(AIC_CMU_PLL_INT1_GEN), 200000000U);
 
+    if (!div)
+    {
+        return -RT_EIO;
+    }
     /* Hold both consumers in reset while changing the display PLL. */
-    aic_write32(AIC_CMU_BASE + AIC_CMU_LVDS_REG, gates);
-    aic_write32(AIC_CMU_BASE + AIC_CMU_DE_REG, gates | 5U);
+    aic_write32(AIC_CMU_BASE + AIC_CMU_LVDS_REG, MODULE_GATES);
+    aic_write32(AIC_CMU_BASE + AIC_CMU_DE_REG, MODULE_GATES | (div - 1));
     /* D21x manual 7.1.5.5. Default ICP, P=1, N=90, M=2 give
      * 24 MHz / 2 * 91 = 1092 MHz VCO and 364 MHz LVDS serial clock. */
     value = AIC_CMU_PLL_REG_GATE | (8U << 24) | AIC_CMU_PLL_USE_M |
@@ -243,10 +299,14 @@ rt_err_t aic_lvds_clock_enable(void)
     {
         return ret;
     }
-    /* SCLK / 7 = 52 MHz pixels, PLL_INT1 / 6 = 200 MHz DE. */
+    /* SCLK / 7 = 52 MHz pixels. DE runs at up to 200 MHz. */
     aic_write32(AIC_CMU_BASE + AIC_CMU_DISP_REG, 6U << 4);
-    aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_DE_REG, gates);
-    aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_LVDS_REG, gates);
+    ret = cmu_module_start(AIC_CMU_DE_REG, div, RT_FALSE);
+    if (ret != RT_EOK)
+    {
+        return ret;
+    }
+    aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_LVDS_REG, MODULE_GATES);
     return RT_EOK;
 }
 #endif

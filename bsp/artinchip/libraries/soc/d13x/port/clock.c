@@ -5,7 +5,7 @@
  */
 
 #include <rtthread.h>
-#include <riscv_timer.h>
+#include <rthw.h>
 #include "aic_soc.h"
 #include "aic_cmu_reg.h"
 
@@ -33,7 +33,7 @@ void aic_gtc_init(void)
 static void uart_clock_init(unsigned int index)
 {
     aic_write32(CLK_UART(index), MOD_BUS_EN | MOD_CLK_EN | UART_DIV);
-    riscv_timer_us_delay(30);
+    rt_hw_us_delay(30);
     aic_write32(CLK_UART(index), MOD_RSTN | MOD_BUS_EN | MOD_CLK_EN | UART_DIV);
 }
 #endif
@@ -92,7 +92,7 @@ void aic_clock_init(void)
 static void aic_wdog_clock_reset(void)
 {
     aic_write32(CLK_WDOG, MOD_BUS_EN | MOD_CLK_EN);
-    riscv_timer_us_delay(30);
+    rt_hw_us_delay(30);
     aic_write32(CLK_WDOG, MOD_RSTN | MOD_BUS_EN | MOD_CLK_EN);
 }
 

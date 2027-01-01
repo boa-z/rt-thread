@@ -28,7 +28,7 @@
 | FinSH/MSH | 默认启用 |
 | 堆与设备框架 | 默认启用 |
 
-UART0 面向交互式控制台，持续输入或调度长时间延迟可能导致数据丢失。不支持 DMA 和流控。BSP 提供 UART0 所需的时钟、复位和引脚配置，Bootloader 初始化 DDR 和系统 PLL，启用 LVDS1 时 BSP 配置显示 PLL_FRA2。
+UART0 面向交互式控制台，持续输入或调度长时间延迟可能导致数据丢失。控制台使用轮询发送，不支持流控。BSP 提供 UART0 所需的时钟、复位和引脚配置，Bootloader 初始化 DDR 和系统 PLL，启用 LVDS1 时 BSP 配置显示 PLL_FRA2。
 
 ## 构建与配置
 
@@ -88,6 +88,8 @@ scons -j8
 | `BSP_UART_CLK_FREQ` | 48000000 | UART0 输入时钟，单位 Hz |
 | `BSP_CLINT_FREQ` | 4000000 | CLINT 时基，单位 Hz |
 
+使用 DMA 的外设自动选择 RT_USING_CACHE。BSP 通过 RT-Thread 的 rt_hw_cpu_dcache_ops 和 rt_hw_cpu_dcache_clean_and_invalidate 执行缓存维护。DMA 缓冲区必须独占完整缓存行，不能与其他数据共用首尾缓存行。
+
 BSP_USING_DMA_MEMCPY 启用 GPDMA 通道 3–7。在线程中调用 aic_dma_copy_start 提交互不重叠且独占完整缓存行的 RAM 区域。每个任务须调用 aic_dma_copy_finish，超时单位为系统节拍。返回 -RT_EBUSY 时硬件尚未停止，必须保留缓冲区并用原票号重试。SPI 和音频仍使用通道 0–2。
 
 多段复制可调用 `aic_dma_copyv_start`，一次提交 1–8 段，共用一个通道和一张任务票。源区间可以重复，目标区间之间以及目标与任意源区间均不得重叠。提交返回后可复用段列表，所有数据缓冲区须保留到 `aic_dma_copy_finish` 完成回收。超时或传输错误可能留下部分写入的数据。
@@ -95,6 +97,8 @@ BSP_USING_DMA_MEMCPY 启用 GPDMA 通道 3–7。在线程中调用 aic_dma_copy
 I²C 默认 100 kHz。通过 rt_i2c_control 和 RT_I2C_CTRL_SET_MAX_HZ 设置各总线速率上限，下次传输时生效。24 MHz APB1 下最高 400 kHz，低于 200 Hz 时传输返回 -RT_EINVAL。实际配置频率可从 bus->config.usage_freq 读取。
 
 启用 BSP_USING_CLOCK_TIMER 时，PWM1 作为系统高精度定时器的事件源，应用通过 timer2 使用 PWM2 计数器，支持单次、周期、停止和读取计数。默认 1 MHz，支持 25 kHz 至 1 MHz 范围内能整除模块时钟的频率。两路定时器均不占用引脚，背光 PWM 可同时工作。
+
+BSP 读取引导程序配置的 PLL_INT1 和 PLL_FRA0，不修改共享 PLL。PWM 最高 100 MHz，GE 和 DE 最高 200 MHz，QSPI 和 SDMC1 分别最高 50 和 100 MHz。模块支持 24 MHz 旁路。GMAC0 要求 PLL_INT1 能精确分频出 50 MHz 和 25 MHz，旁路模式下不注册网口。
 
 ADC v2 仅支持软件触发的同步序列。执行 `adc probe tsen` 和 `adc seq 50 0 1` 可按通道顺序读取两个原始值。
 
@@ -210,7 +214,7 @@ GMAC0 需要 GPIO、lwIP 和以太网接收线程。PLL_INT1 应为 1.2 GHz，PE
 
 ## LVDS1 显示
 
-`BSP_USING_LVDS1` 对应原理图中的 7 英寸单链路 VESA-24 屏，采用 Luban-Lite 1024×600 时序。PLL_FRA2 提供 364 MHz 串行时钟，像素时钟为 52 MHz，刷新率约 60 Hz。DE 使用 1.2 GHz PLL_INT1 六分频。板上 LCD_SLEEP 由电阻上拉。背光由应用通过 PWM3_B 控制，启用方法见外设使用一节。
+`BSP_USING_LVDS1` 对应原理图中的 7 英寸单链路 VESA-24 屏，采用 Luban-Lite 1024×600 时序。PLL_FRA2 提供 364 MHz 串行时钟，像素时钟为 52 MHz，刷新率约 60 Hz。PLL_INT1 为 1.2 GHz 时，DE 使用六分频。板上 LCD_SLEEP 由电阻上拉。背光由应用通过 PWM3_B 控制，启用方法见外设使用一节。
 
 使用 `rt_device_find("lcd")` 获取设备，通过 `RTGRAPHIC_CTRL_GET_INFO` 查询默认的单帧 RGB565 缓冲区。每行 2048 字节，共占用 1200 KiB DDR。写入后用 `RTGRAPHIC_CTRL_RECT_UPDATE` 提交 `struct rt_device_rect_info` 刷新对应区域的缓存，传入 `RT_NULL` 刷新整帧。线程可使用 `RTGRAPHIC_CTRL_WAIT_VSYNC` 等待下一次垂直消隐。
 
@@ -222,7 +226,7 @@ GMAC0 需要 GPIO、lwIP 和以太网接收线程。PLL_INT1 应为 1.2 GHz，PE
 
 此端口支持 LVGL 9.6 起的 9.x 版本，已验证 v9.6.1。使用 RT-Thread Env 的软件包索引，在 `scons --menuconfig` 中启用 `PKG_USING_LVGL`，选择 v9.6.1。若索引中较新的版本仅提供 `latest`，选择该项并将下载的软件包固定到 v9.6.1 标签。`BSP_USING_LVGL` 自动启用 LVDS1 和双缓冲。保存配置后执行 `pkgs --update`。使用 `latest` 时，依次执行 `git -C packages/LVGL-latest fetch --tags origin` 和 `git -C packages/LVGL-latest switch --detach v9.6.1`。最后执行 `scons --pyconfig-silent` 和 `scons -j8`。软件包负责创建 LVGL 线程和运行定时器。在应用中实现 `void lv_user_gui_init(void)`，确认 `lv_display_get_default()` 有效后创建界面，并通过 `pwm0` 通道 3 开启背光。触摸由 LVGL 输入回调轮询，使用期间由该线程独占 `touch`。
 
-`BSP_USING_GE` 需要 1.2 GHz PLL_INT1。LVGL 在显示同步回调中通过 GE 复制对齐的 RGB565 区域。控件绘制和复制失败时的回退操作使用软件渲染。独立调用 `aic_ge_rgb565` 时，宽、高、行距均按像素计，行首地址和行字节数须按 64 字节对齐。复制时源与目标缓冲区须分离。传入空源指针可用 `0xAARRGGBB` 颜色填充。
+`BSP_USING_GE` 使用不超过 200 MHz 的时钟。LVGL 在显示同步回调中通过 GE 复制对齐的 RGB565 区域。控件绘制和复制失败时的回退操作使用软件渲染。独立调用 `aic_ge_rgb565` 时，宽、高、行距均按像素计，行首地址和行字节数须按 64 字节对齐。复制时源与目标缓冲区须分离。传入空源指针可用 `0xAARRGGBB` 颜色填充。
 
 ## 参考资料与许可证
 

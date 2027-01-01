@@ -229,6 +229,7 @@ config BSP_USING_SDMC1
     select RT_USING_SDIO
     select RT_USING_SEMAPHORE
     select RT_USING_MUTEX
+    select RT_USING_CACHE
     default n
     help
         Insert the card before boot. The host uses its internal DMA engine
@@ -260,7 +261,10 @@ config BSP_SPI_TX_DMA
 config BSP_USING_GMAC0
     bool "Enable GMAC0 with RTL8201F (RMII)"
     depends on BSP_USING_GPIO && RT_USING_LWIP && !LWIP_NO_RX_THREAD
+    select RT_USING_CACHE
     default n
+    help
+        Requires an exact 50 MHz divider from PLL_INT1 for RMII.
 
 config BSP_GMAC0_MAC_SUFFIX
     hex "Last three bytes of the locally administered MAC address"
@@ -279,15 +283,17 @@ config BSP_GMAC0_RESET_PIN
 config BSP_USING_GE
     bool "Enable GE RGB565 fill and copy"
     select RT_USING_MUTEX
+    select RT_USING_CACHE
     default n
     help
         Synchronous operations on cache-line-aligned RGB565 surfaces.
-        Requires the bootloader to set PLL_INT1 to 1.2 GHz.
+        The BSP divides PLL_INT1 or its oscillator bypass to at most 200 MHz.
 
 config BSP_USING_LVDS1
     bool "Enable 1024x600 VESA-24 LVDS1 display"
     select RT_USING_LCD
     select BSP_USING_PWM
+    select RT_USING_CACHE
     default n
     help
         Use PD.8-PD.17 for single-link LVDS1 and PWM3_B on PC.7 for

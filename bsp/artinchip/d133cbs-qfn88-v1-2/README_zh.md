@@ -51,6 +51,8 @@ SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认
 | `BSP_USING_LVDS0` | PD18–27 单链路 VESA-24，1024×600，像素时钟 52 MHz，PE13 高电平启用背光。占用 PLL_FRA2，每帧 RGB565 消耗 1200 KiB PSRAM。启用 `BSP_LCD_DOUBLE_BUFFER` 可翻页，复用旧帧前需等待 VSYNC。 |
 | `BSP_USING_GE` | `aic_ge_rgb565` 填充与复制，每行独占完整的 32 字节缓存行 |
 
+使用 DMA 的外设自动选择 RT_USING_CACHE。BSP 通过 RT-Thread 的 rt_hw_cpu_dcache_ops 和 rt_hw_cpu_dcache_clean_and_invalidate 执行缓存维护。DMA 缓冲区必须独占完整缓存行，不能与其他数据共用首尾缓存行。
+
 BSP_USING_DMA_MEMCPY 启用 GPDMA 通道 3–7。在线程中调用 aic_dma_copy_start 提交互不重叠且独占完整缓存行的 RAM 区域。每个任务须调用 aic_dma_copy_finish，超时单位为系统节拍。返回 -RT_EBUSY 时硬件尚未停止，必须保留缓冲区并用原票号重试。SPI 和音频仍使用通道 0–2。
 
 多段复制可调用 `aic_dma_copyv_start`，一次提交 1–8 段，共用一个通道和一张任务票。源区间可以重复，目标区间之间以及目标与任意源区间均不得重叠。提交返回后可复用段列表，所有数据缓冲区须保留到 `aic_dma_copy_finish` 完成回收。超时或传输错误可能留下部分写入的数据。
@@ -58,6 +60,8 @@ BSP_USING_DMA_MEMCPY 启用 GPDMA 通道 3–7。在线程中调用 aic_dma_copy
 I²C 默认 100 kHz。通过 rt_i2c_control 和 RT_I2C_CTRL_SET_MAX_HZ 设置各总线速率上限，下次传输时生效。24 MHz APB1 下最高 400 kHz，低于 200 Hz 时传输返回 -RT_EINVAL。实际配置频率可从 bus->config.usage_freq 读取。
 
 启用 BSP_USING_CLOCK_TIMER 时，PWM1 作为系统高精度定时器的事件源，应用通过 timer2 使用 PWM2 计数器，支持单次、周期、停止和读取计数。默认 1 MHz，支持 25 kHz 至 1 MHz 范围内能整除模块时钟的频率。两路定时器均不占用引脚，背光 PWM 可同时工作。
+
+BSP 读取引导程序配置的 PLL_INT1 和 PLL_FRA0，不修改共享 PLL。PWM 最高 100 MHz，GE 和 DE 最高 200 MHz，QSPI 和 SDMC1 分别最高 50 和 100 MHz。模块支持 24 MHz 旁路。GMAC0 要求 PLL_INT1 能精确分频出 50 MHz 和 25 MHz，旁路模式下不注册网口。
 
 ADC v2 仅支持软件触发的同步序列。执行 `adc probe tsen` 和 `adc seq 50 0 1` 可按通道顺序读取两个原始值。
 

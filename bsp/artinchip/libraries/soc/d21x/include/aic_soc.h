@@ -38,7 +38,7 @@
 
 void aic_soc_init(void);
 void aic_clock_init(void);
-void aic_ge_reset(void);
+rt_err_t aic_ge_reset(void);
 rt_err_t aic_audio_clock_enable(void);
 rt_err_t aic_lvds_clock_enable(void);
 rt_uint32_t aic_storage_clock_enable(rt_uint32_t reg, rt_uint32_t max_hz);
