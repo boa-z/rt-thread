@@ -30,4 +30,5 @@ if GetDepend('BSP_USING_LVGL'):
 libraries = 'libraries' if os.path.isdir('libraries') else '../libraries'
 objs += SConscript(os.path.join(libraries, 'SConscript'),
                    variant_dir='build/libraries', duplicate=0)
+env.Depends(TARGET, 'link.lds')
 DoBuilding(TARGET, objs)

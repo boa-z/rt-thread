@@ -73,6 +73,16 @@ RISC-V New Common 负责启动、异常入口、线程切换、浮点上下文�
 
 链接脚本为镜像、BSS 和启动栈预留空间，堆从 16 字节对齐的 `__heap_start` 延伸至 `__heap_end`。默认独立中断栈为 4096 字节，位于 BSS 中。
 
+## 可选的设备树中断配置
+
+默认配置沿用板级中断初始化。安装设备树编译器 `dtc`，保留系统堆并在
+`scons --menuconfig` 中启用 `RT_USING_DM`，即可使用 RT-Thread 的 OFW 和
+PIC 驱动初始化 E907 CLIC。SCons 将 `board/rtthread.dts` 编译为
+`build/rtthread.dtb` 并嵌入镜像。设备树描述 CPU、定时器、中断控制器和 SPI 总线。
+启用 SPI 后，驱动通过 spi 别名绑定控制器节点，使用硬件 CS0。
+时钟、引脚复用和外设注册仍由 BSP 管理。驱动应通过 `AIC_IRQ_VECTOR(n)`
+将硬件中断号转换为 RT-Thread 分配的中断号。
+
 ## 编译
 
 准备 Python 3、SCons、kconfiglib 和含 Newlib、支持 `rv32imafdc/ilp32d` 多库的 GNU 裸机工具链。已使用 GCC 10.2.0 编译。默认工具链前缀为 `riscv64-unknown-elf-`，可通过 `RTT_CC_PREFIX` 修改。

@@ -101,7 +101,11 @@ static void aic_wdog_clock_reset(void)
 #define WDOG_IRQ_THD0 (AIC_WDOG_BASE + 0x44)
 #define WDOG_RST_THD0 (AIC_WDOG_BASE + 0x48)
 
+#ifdef RT_USING_DM
+void aic_machine_reset(void)
+#else
 void rt_hw_cpu_reset(void)
+#endif
 {
     rt_base_t level = rt_hw_interrupt_disable();
 
@@ -121,6 +125,7 @@ void rt_hw_cpu_reset(void)
     {
     }
 }
+
 #ifdef RT_USING_FINSH
 MSH_CMD_EXPORT_ALIAS(rt_hw_cpu_reset, reboot, Reset the board);
 #endif

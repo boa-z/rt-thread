@@ -25,4 +25,5 @@ objs = PrepareBuilding(env, RTT_ROOT, has_libcpu=False)
 libraries = 'libraries' if os.path.isdir('libraries') else '../libraries'
 objs += SConscript(os.path.join(libraries, 'SConscript'),
                    variant_dir='build/libraries', duplicate=0)
+env.Depends(TARGET, 'link.lds')
 DoBuilding(TARGET, objs)

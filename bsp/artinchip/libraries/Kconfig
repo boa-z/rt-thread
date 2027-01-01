@@ -30,3 +30,14 @@ config AIC_USING_GPDMA
     bool
     default y if BSP_SPI_RX_DMA || BSP_SPI_TX_DMA || BSP_USING_AUDIO || BSP_USING_DMA_MEMCPY || BSP_UART_DMA
     select RT_USING_CACHE
+
+# The M-mode BSP owns the heap and pinmux. New Common owns the IRQ domains.
+config RT_USING_DM
+    select RT_USING_CACHE
+    select RT_USING_HW_ATOMIC
+    select RT_USING_OFW
+    select RT_USING_BUILTIN_FDT
+    select RT_USING_ADT_AVL
+    select RT_USING_PIC
+    select RT_PIC_RISCV_CLIC if AIC_SOC_D13X
+    select RT_PIC_SIFIVE_PLIC if AIC_SOC_D21X

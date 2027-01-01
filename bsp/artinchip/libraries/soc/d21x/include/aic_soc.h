@@ -32,9 +32,16 @@
 #define AIC_GPIO_IRQ(n)     (68 + (n))
 #define AIC_UART_IRQ(n)     (76 + (n))
 
+#ifdef RT_USING_DM
+void aic_pic_init(void);
+void aic_machine_reset(void);
+int aic_irq_vector(int hwirq);
+#define AIC_IRQ_VECTOR(n) aic_irq_vector(n)
+#else
 #define AIC_IRQ_VECTOR(n) IRQ_PLIC(n)
-#define AIC_UART_FREQ     BSP_UART_CLK_FREQ
-#define AIC_CLINT_FREQ    BSP_CLINT_FREQ
+#endif
+#define AIC_UART_FREQ  BSP_UART_CLK_FREQ
+#define AIC_CLINT_FREQ BSP_CLINT_FREQ
 
 void aic_soc_init(void);
 void aic_clock_init(void);

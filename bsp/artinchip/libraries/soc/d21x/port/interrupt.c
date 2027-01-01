@@ -17,6 +17,7 @@ void aic_interrupt_init(void)
     aic_write32(AIC_PLIC_BASE + 0x1ffffc, 1);
 }
 
+#ifndef RT_USING_DM
 rt_ubase_t platform_get_plic_base(void)
 {
     return AIC_PLIC_BASE;
@@ -26,3 +27,4 @@ rt_size_t platform_get_plic_size(void)
 {
     return 0x210000;
 }
+#endif

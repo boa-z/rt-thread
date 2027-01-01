@@ -73,6 +73,18 @@ RISC-V New Common handles startup, trap entry, thread switching, floating-point 
 
 The linker reserves space for the image, BSS and startup stack. The heap starts at the 16-byte aligned `__heap_start` and ends at `__heap_end`. The default 4096-byte IRQ stack resides in BSS.
 
+## Optional device tree interrupt setup
+
+The default build retains board interrupt setup. To use RT-Thread OFW and
+PIC drivers for the E907 CLIC, install `dtc`, keep the system heap enabled
+and enable `RT_USING_DM` in `scons --menuconfig`. SCons compiles
+`board/rtthread.dts` into `build/rtthread.dtb` and embeds it in the image.
+The tree describes the CPU, timer, interrupt controllers and SPI buses.
+Enabled SPI buses use their SPI aliases to bind controller nodes and drive
+native CS0. The BSP still
+manages clocks, pinmux and peripheral registration. Drivers use
+`AIC_IRQ_VECTOR(n)` to translate hardware IDs to RT-Thread IRQ numbers.
+
 ## Build
 
 Use Python 3, SCons, kconfiglib and a GNU bare-metal toolchain with Newlib and the `rv32imafdc/ilp32d` multilib. GCC 10.2.0 was tested. The default prefix is `riscv64-unknown-elf-`. Set `RTT_CC_PREFIX` for a different prefix.

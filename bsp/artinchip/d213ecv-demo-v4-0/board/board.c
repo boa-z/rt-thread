@@ -33,7 +33,11 @@ void rt_hw_board_init(void)
     rt_system_heap_init(__heap_start, __heap_end);
 #endif
 
+#ifdef RT_USING_DM
+    aic_pic_init();
+#else
     rt_hw_interrupt_init();
+#endif
     rt_hw_tick_init();
 
 #if defined(BSP_USING_UART0) || defined(BSP_USING_UART1) || \

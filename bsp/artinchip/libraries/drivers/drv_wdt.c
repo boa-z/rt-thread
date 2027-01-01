@@ -155,7 +155,11 @@ INIT_DEVICE_EXPORT(aic_wdt_register);
 
 /* D13x has a dedicated clock-reset sequence even without the WDT device. */
 #ifdef AIC_SOC_D21X
+#ifdef RT_USING_DM
+void aic_machine_reset(void)
+#else
 void rt_hw_cpu_reset(void)
+#endif
 {
     rt_base_t level = rt_hw_interrupt_disable();
     rt_uint32_t protection = aic_read32(WDT_CTL) & WDT_WRITE_PROTECT;
@@ -178,6 +182,7 @@ void rt_hw_cpu_reset(void)
     {
     }
 }
+
 #ifdef RT_USING_FINSH
 MSH_CMD_EXPORT_ALIAS(rt_hw_cpu_reset, reboot, Reset the board);
 #endif

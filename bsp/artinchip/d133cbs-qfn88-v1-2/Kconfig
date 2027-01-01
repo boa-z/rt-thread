@@ -10,6 +10,22 @@ config RT_TIMER_THREAD_STACK_SIZE
     default 2048 if BSP_USING_USBH0
     range 1024 2147483647 if BSP_USING_USBH0
 
+SOC_DM_PIC_DIR := $(RTT_DIR)/libcpu/risc-v/common/pic
+
+config MAX_HANDLERS
+    range 96 4294967294 if RT_USING_DM
+
+config RT_FDT_EARLYCON_MSG_SIZE
+    default 4 if RT_USING_DM
+
+config ARCH_HEAP_SIZE
+    hex
+    default 0 if RT_USING_DM
+
+config RT_BUILTIN_FDT_PATH
+    string
+    default "build/rtthread.dtb" if RT_USING_DM
+
 source "$(RTT_DIR)/Kconfig"
 osource "$(PKGS_DIR)/Kconfig"
 rsource "../libraries/Kconfig"

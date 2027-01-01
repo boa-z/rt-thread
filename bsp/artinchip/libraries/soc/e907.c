@@ -24,6 +24,14 @@
 #define CLIC_INTIE(n)       (AIC_CLIC_BASE + 0x1001 + 4U * (n))
 #define CLIC_IRQ_COUNT_MASK 0x1fffU
 
+#ifdef RT_USING_DM
+/* libfdt compares unaligned node names before rt_hw_board_init(). */
+void rt_hw_fdt_vendor_install_early(void *fdt)
+{
+    RT_UNUSED(fdt);
+    csr_set(AIC_MXSTATUS, MXSTATUS_MM | MXSTATUS_THEADISAEE);
+}
+#else
 rt_ubase_t platform_get_clint_base(void)
 {
     return AIC_CLINT_BASE;
@@ -48,6 +56,7 @@ rt_ubase_t platform_get_clic_quirks(void)
 {
     return RISCV_CLIC_QUIRK_MINTTHRESH;
 }
+#endif
 
 void aic_e907_init(void)
 {
@@ -84,8 +93,12 @@ void aic_e907_init(void)
 
     /* Keep the aligned trap base installed by New Common, select CLIC mode. */
     csr_set(CSR_TVEC, 3);
+#ifdef RT_USING_DM
+    aic_pic_init();
+#else
     rt_hw_interrupt_init();
+#endif
     riscv_timer_init();
     /* The timer also needs its per-source enable in CLICINTIE. */
-    rt_hw_interrupt_umask(RV_IRQ_TIMER);
+    rt_hw_interrupt_umask(AIC_IRQ_VECTOR(RV_IRQ_TIMER));
 }

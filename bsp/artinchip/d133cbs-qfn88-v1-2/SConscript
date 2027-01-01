@@ -1,5 +1,17 @@
 from building import *
 
+if GetDepend('RT_USING_DM'):
+    Import('env')
+    if not GetDepend('RT_USING_HEAP'):
+        print('ArtInChip device tree support requires a system heap')
+        Exit(1)
+    # Early libfdt compares unaligned names before the trap handler is live.
+    if not GetDepend('RT_KLIBC_USING_LIBC_MEMCMP') and not GetDepend('RT_KLIBC_USING_USER_MEMCMP'):
+        env.Append(LINKFLAGS=' -Wl,--defsym=memcmp=rt_memcmp')
+    if GetDepend('RT_BUILTIN_FDT_PATH').strip('"') == 'build/rtthread.dtb':
+        env.Command('#build/rtthread.dtb', 'board/rtthread.dts',
+                    'dtc -I dts -O dtb -o $TARGET $SOURCE')
+
 objs = SConscript('board/SConscript')
 objs += SConscript('applications/SConscript')
 Return('objs')

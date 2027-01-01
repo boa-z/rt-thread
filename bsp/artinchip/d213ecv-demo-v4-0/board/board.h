@@ -15,8 +15,10 @@
 #include "aic_panel.h"
 #endif
 
+#ifndef RT_USING_DM
 #define MAX_HANDLERS 128
 #define INTC_TYPE    INTC_TYPE_RISCV
+#endif
 
 #define BSP_GMAC0_MAC_PREFIX 0x02, 0xd2, 0x13
 #define BSP_PWM_CHANNEL      3U

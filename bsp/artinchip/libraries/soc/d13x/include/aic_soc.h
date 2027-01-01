@@ -10,12 +10,21 @@
 #include "aic_io.h"
 
 /* D13x E907 peripheral aperture and interrupt table. */
-#define MAX_HANDLERS            128
-#define INTC_TYPE               INTC_TYPE_CLIC
-#define AIC_CLINT_BASE          0x20000000UL
-#define AIC_CLIC_BASE           0x20800000UL
-#define AIC_CLINT_FREQ          4000000U
-#define AIC_IRQ_VECTOR(n)       IRQ_CLIC(n)
+#ifndef RT_USING_DM
+#define MAX_HANDLERS 128
+#define INTC_TYPE    INTC_TYPE_CLIC
+#endif
+#define AIC_CLINT_BASE 0x20000000UL
+#define AIC_CLIC_BASE  0x20800000UL
+#define AIC_CLINT_FREQ 4000000U
+#ifdef RT_USING_DM
+void aic_pic_init(void);
+void aic_machine_reset(void);
+int aic_irq_vector(int hwirq);
+#define AIC_IRQ_VECTOR(n) aic_irq_vector(n)
+#else
+#define AIC_IRQ_VECTOR(n) IRQ_CLIC(n)
+#endif
 #define AIC_WDOG_BASE           0x19000000UL
 #define AIC_CMU_BASE            0x18020000UL
 #define AIC_GPIO_BASE           0x18700000UL

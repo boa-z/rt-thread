@@ -353,6 +353,19 @@ static int aic_spi_init(void)
         struct aic_spi *port = &ports[i];
         rt_err_t ret;
 
+#ifdef RT_USING_DM
+        struct rt_ofw_node *np = rt_ofw_get_alias_node("spi", port->index);
+        rt_uint64_t base, size;
+
+        /* The SPI core queries CS pins on the controller node at registration. */
+        if (!np || !rt_ofw_node_is_available(np) || rt_ofw_get_address(np, 0, &base, &size) ||
+            base != port->base || size < SPI_RXD + sizeof(rt_uint32_t))
+        {
+            return -RT_EINVAL;
+        }
+        port->bus.parent.ofw_node = np;
+        port->bus.num_chipselect = 1;
+#endif
         port->rate = aic_storage_clock_enable(AIC_CMU_QSPI_REG(port->index), 50000000);
         if (!port->rate)
         {
@@ -363,6 +376,9 @@ static int aic_spi_init(void)
         {
             return ret;
         }
+#ifdef RT_USING_DM
+        np->dev = &port->bus.parent;
+#endif
     }
     return RT_EOK;
 }

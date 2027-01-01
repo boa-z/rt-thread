@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 OUTPUT_ARCH("riscv")
-ENTRY(_start)
+ENTRY(__image_start)
 
 MEMORY
 {
@@ -12,9 +12,11 @@ MEMORY
 SECTIONS
 {
     . = ORIGIN(DRAM);
+    _text_offset = 0;
 
     .text : {
         PROVIDE(__text_start = .);
+        __image_start = .;
         KEEP(*(.start))
         KEEP(*(.text.start))
         KEEP(*(.text.entry))
@@ -33,6 +35,8 @@ SECTIONS
         __rtmsymtab_start = .;
         KEEP(*(RTMSymTab))
         __rtmsymtab_end = .;
+        . = ALIGN(8);
+        KEEP(*(SORT(.rt_ofw_data.*)))
         . = ALIGN(8);
         __rt_init_start = .;
         KEEP(*(SORT(.rti_fn*)))
@@ -130,4 +134,7 @@ ASSERT(__bss_end__ <= __heap_start, "bss overlaps heap")
 ASSERT(__percpu_start <= __percpu_end, "percpu section is invalid")
 ASSERT(__heap_start < __heap_end, "heap is empty")
 ASSERT((__percpu_end & 15) == 0, "early stack is not ABI aligned")
-ASSERT(_start == ORIGIN(DRAM), "tinySPL jumps to PSRAM base")
+ASSERT(__image_start == ORIGIN(DRAM), "tinySPL jumps to PSRAM base")
+
+/* New Common emits a 64-byte executable RISC-V header with OFW. */
+ASSERT(_start == __image_start + (DEFINED(rt_hw_builtin_fdt) ? 64 : 0), "invalid startup layout")

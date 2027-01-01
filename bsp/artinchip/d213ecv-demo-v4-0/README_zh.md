@@ -30,6 +30,16 @@
 
 UART0 面向交互式控制台，持续输入或调度长时间延迟可能导致数据丢失。控制台使用轮询发送，不支持流控。BSP 提供 UART0 所需的时钟、复位和引脚配置，Bootloader 初始化 DDR 和系统 PLL，启用 LVDS1 时 BSP 配置显示 PLL_FRA2。
 
+## 可选的设备树中断配置
+
+默认配置沿用板级中断初始化。安装设备树编译器 `dtc`，保留系统堆并在
+`scons --menuconfig` 中启用 `RT_USING_DM`，即可使用 RT-Thread 的 OFW 和
+PIC 驱动初始化 C906 INTC + PLIC。SCons 将 `board/rtthread.dts` 编译为
+`build/rtthread.dtb` 并嵌入镜像。设备树描述 CPU、定时器、中断控制器和 SPI 总线。
+启用 SPI 后，驱动通过 spi 别名绑定控制器节点，使用硬件 CS0。
+时钟、引脚复用和外设注册仍由 BSP 管理。驱动应通过 `AIC_IRQ_VECTOR(n)`
+将硬件中断号转换为 RT-Thread 分配的中断号。
+
 ## 构建与配置
 
 安装 Python 3、SCons、kconfiglib，以及支持 RV64GC 和 `lp64d` ABI 的 GNU 裸机 RISC-V 工具链。推荐使用 GCC 10.2.0。

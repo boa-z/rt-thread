@@ -30,6 +30,18 @@ See the [official board documentation](https://aicdoc.artinchip.com/topics/produ
 
 UART0 is intended for an interactive console. Sustained input or long scheduling delays may cause data loss. Console TX uses polling. Flow control is unavailable. The BSP provides the clock, reset and pin configuration required by UART0; the bootloader sets up DDR and system PLLs. Enabling LVDS1 gives the BSP control of the display PLL_FRA2.
 
+## Optional device tree interrupt setup
+
+The default build retains board interrupt setup. To use RT-Thread OFW and
+PIC drivers for the C906 INTC + PLIC, install `dtc`, keep the system heap enabled
+and enable `RT_USING_DM` in `scons --menuconfig`. SCons compiles
+`board/rtthread.dts` into `build/rtthread.dtb` and embeds it in the image.
+The tree describes the CPU, timer, interrupt controllers and SPI buses.
+Enabled SPI buses use their SPI aliases to bind controller nodes and drive
+native CS0. The BSP still
+manages clocks, pinmux and peripheral registration. Drivers use
+`AIC_IRQ_VECTOR(n)` to translate hardware IDs to RT-Thread IRQ numbers.
+
 ## Build and configuration
 
 Install Python 3, SCons, kconfiglib and a GNU bare-metal RISC-V toolchain supporting RV64GC and the `lp64d` ABI. GCC 10.2.0 is recommended.
