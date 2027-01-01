@@ -49,6 +49,10 @@ Select these in `scons --menuconfig`. They default off. Check external wiring be
 | `BSP_USING_LVDS0` | Single-link VESA-24 on PD18–27, 1024×600 at 52 MHz with active-high PE13 backlight. Uses PLL_FRA2 and 1200 KiB of PSRAM per RGB565 frame. Enable `BSP_LCD_DOUBLE_BUFFER` for page flips. Wait for VSYNC before reusing the old frame. |
 | `BSP_USING_GE` | `aic_ge_rgb565` fill and copy. Each row must own complete 32-byte cache lines. |
 
+I²C defaults to 100 kHz. Use rt_i2c_control with RT_I2C_CTRL_SET_MAX_HZ to set a per-bus ceiling for the next transfer. With 24 MHz APB1, rates are capped at 400 kHz. Transfers below 200 Hz return -RT_EINVAL. Read bus->config.usage_freq for the programmed rate.
+
+BSP_USING_CLOCK_TIMER reserves PWM1 for system clock events. Open timer2 for one-shot and periodic operation, elapsed time and stop control on PWM2. The default is 1 MHz. Frequencies from 25 kHz to 1 MHz must divide the module clock exactly. Neither timer needs pins. Backlight PWM remains available.
+
 ADC v2 supports synchronous software sequences only. Run `adc probe tsen` and `adc seq 50 0 1` for both raw samples in channel order.
 
 ## Boot and interrupt handoff

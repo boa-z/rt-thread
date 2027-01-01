@@ -49,6 +49,10 @@ SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认
 | `BSP_USING_LVDS0` | PD18–27 单链路 VESA-24，1024×600，像素时钟 52 MHz，PE13 高电平启用背光。占用 PLL_FRA2，每帧 RGB565 消耗 1200 KiB PSRAM。启用 `BSP_LCD_DOUBLE_BUFFER` 可翻页，复用旧帧前需等待 VSYNC。 |
 | `BSP_USING_GE` | `aic_ge_rgb565` 填充与复制，每行独占完整的 32 字节缓存行 |
 
+I²C 默认 100 kHz。通过 rt_i2c_control 和 RT_I2C_CTRL_SET_MAX_HZ 设置各总线速率上限，下次传输时生效。24 MHz APB1 下最高 400 kHz，低于 200 Hz 时传输返回 -RT_EINVAL。实际配置频率可从 bus->config.usage_freq 读取。
+
+启用 BSP_USING_CLOCK_TIMER 时，PWM1 作为系统高精度定时器的事件源，应用通过 timer2 使用 PWM2 计数器，支持单次、周期、停止和读取计数。默认 1 MHz，支持 25 kHz 至 1 MHz 范围内能整除模块时钟的频率。两路定时器均不占用引脚，背光 PWM 可同时工作。
+
 ADC v2 仅支持软件触发的同步序列。执行 `adc probe tsen` 和 `adc seq 50 0 1` 可按通道顺序读取两个原始值。
 
 ## 启动和中断交接

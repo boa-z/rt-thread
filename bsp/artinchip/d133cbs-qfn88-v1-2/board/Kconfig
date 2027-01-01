@@ -138,6 +138,15 @@ config BSP_AUDIO_PA_PIN
     depends on BSP_USING_AUDIO
     default "PD.10"
 
+config BSP_USING_CLOCK_TIMER
+    bool "Enable PWM-backed hardware timers"
+    select RT_USING_CLOCK_TIME
+    default n
+    help
+        Reserve PWM1 for clock-time events and PWM2 for timer2.
+        Both count internally without changing the output pin mux.
+        Supports OSC24M bypass or 1.2 GHz PLL_INT1. The backlight remains available.
+
 config BSP_USING_PWM
     bool "Enable PWM0_B on PD.7 (LCD backlight)"
     select RT_USING_PWM

@@ -88,6 +88,10 @@ scons -j8
 | `BSP_UART_CLK_FREQ` | 48000000 | UART0 输入时钟，单位 Hz |
 | `BSP_CLINT_FREQ` | 4000000 | CLINT 时基，单位 Hz |
 
+I²C 默认 100 kHz。通过 rt_i2c_control 和 RT_I2C_CTRL_SET_MAX_HZ 设置各总线速率上限，下次传输时生效。24 MHz APB1 下最高 400 kHz，低于 200 Hz 时传输返回 -RT_EINVAL。实际配置频率可从 bus->config.usage_freq 读取。
+
+启用 BSP_USING_CLOCK_TIMER 时，PWM1 作为系统高精度定时器的事件源，应用通过 timer2 使用 PWM2 计数器，支持单次、周期、停止和读取计数。默认 1 MHz，支持 25 kHz 至 1 MHz 范围内能整除模块时钟的频率。两路定时器均不占用引脚，背光 PWM 可同时工作。
+
 ADC v2 仅支持软件触发的同步序列。执行 `adc probe tsen` 和 `adc seq 50 0 1` 可按通道顺序读取两个原始值。
 
 UART 和 CLINT 的时钟设置必须与 Bootloader 配置一致。由于 Bootloader 未配置 UART1–UART7 的分频器，BSP 会将 UART0 已配置的分频值复制到这些实例。默认使用 Serial-v1。选择 RT_USING_SERIAL_V2 时，控制台保留轮询发送，其他串口支持中断收发及阻塞和非阻塞模式。应用须使用 Serial-v2 打开标志。暂不支持串口 DMA 和流控。
@@ -154,13 +158,13 @@ ls "$stage"/*.img
 
 使用 CAN 或以太网前，先断电并装好 J15 两针跳帽。J15 将 VCC_3V3 接至 VCC3V3，为两路 CAN 收发器（U16、U18）和 RTL8201F 以太网 PHY（U15）供电。绿色指示灯 D21 接在这条电源上，详见 D213EC-DEMO V4.0 原理图第 6、8 页。
 
-I²C 和 CAN 使用 24 MHz APB1。I²C 支持 7 位地址、100 kHz、轮询收发和同地址组合传输。将寄存器地址写入和数据读取放在一次 `rt_i2c_transfer` 中，最后一条消息产生 STOP。I²C3 与电阻触摸和 JTAG 共用引脚。CAN 使用单发送邮箱和全接收过滤，默认 500 kbit/s。以 `RT_DEVICE_FLAG_INT_RX | RT_DEVICE_FLAG_INT_TX` 打开设备，使用 `RT_CAN_CMD_START` 启动。支持经典 CAN 标准帧、扩展帧和远程帧，支持正常、监听及自测模式。
+I²C 和 CAN 使用 24 MHz APB1。I²C 支持 7 位地址、默认 100 kHz、轮询收发和同地址组合传输。将寄存器地址写入和数据读取放在一次 `rt_i2c_transfer` 中，最后一条消息产生 STOP。I²C3 与电阻触摸和 JTAG 共用引脚。CAN 使用单发送邮箱和全接收过滤，默认 500 kbit/s。以 `RT_DEVICE_FLAG_INT_RX | RT_DEVICE_FLAG_INT_TX` 打开设备，使用 `RT_CAN_CMD_START` 启动。支持经典 CAN 标准帧、扩展帧和远程帧，支持正常、监听及自测模式。
 
 使用 `RT_CAN_CMD_SET_FILTER` 配置一个掩码过滤项，选择 FIFO0，`hdr_bank` 设为 -1 或 0。掩码中为 1 的位参与 ID 比较。硬件同时比较 RTR，驱动检查帧格式。启用 `RT_CAN_USING_HDR` 时，使用索引 0 读取匹配帧。更换过滤项前将 `actived` 设为 0 并提交原过滤项，恢复全接收。若发送超时，可调用 `rt_device_control(dev, RT_CAN_CMD_START, RT_NULL)` 停止控制器，再传入 `(void *)RT_TRUE` 重新启动。停止时取消待发帧并保留过滤项。最后一次关闭设备时释放过滤项，再次打开恢复全接收。
 
 使用 `RT_CAN_CMD_GET_STATUS` 读取收发错误计数和 `errcode`（`NORMAL`、`ERRWARNING`、`ERRPASSIVE` 或 `BUSOFF`）。总线离线后，排除接线或位速率故障，再调用 `rt_device_control(dev, RT_CAN_CMD_START, (void *)RT_TRUE)` 退出复位。控制器检测到 128 次连续 11 个隐性位后完成恢复，发送前请再次检查状态。
 
-ADC v2 使用 `adc probe adc0` 和 `adc seq 50 6`。ADC v1 依次执行 `adc probe adc0`、`adc enable 6`、`adc read 6`，按住不同按键重复读取，最后执行 `adc disable 6`。ADC v1/v2 返回 12 位原始值，ADCIM 偏移校正处于旁路状态。PWM 依赖 1.2 GHz PLL_INT1。启用背光选项后，执行 `pwm probe pwm0`、`pwm set 3 50000 12500`、`pwm enable 3` 输出 20 kHz、25% 占空比波形，执行 `pwm disable 3` 关闭。更新参数会重启计数器。`rt_pwm_get` 返回按计数器时钟周期向下取整后的周期和脉宽。
+ADC v2 使用 `adc probe adc0` 和 `adc seq 50 6`。ADC v1 依次执行 `adc probe adc0`、`adc enable 6`、`adc read 6`，按住不同按键重复读取，最后执行 `adc disable 6`。ADC v1/v2 返回 12 位原始值，ADCIM 偏移校正处于旁路状态。PWM 支持 1.2 GHz PLL_INT1 和 24 MHz 旁路时钟。启用背光选项后，执行 `pwm probe pwm0`、`pwm set 3 50000 12500`、`pwm enable 3` 输出 20 kHz、25% 占空比波形，执行 `pwm disable 3` 关闭。更新参数会重启计数器。`rt_pwm_get` 返回按计数器时钟周期向下取整后的周期和脉宽。
 
 使用 `date 2026 12 25 12 00 00` 设置时间，执行 `date` 读取。RTC 保存 32 位无符号秒计数，启用 `RT_USING_ALARM` 可使用单次闹钟。选择软件 RTC 时由软件设备提供时间。看门狗超时单位为秒。寄存器写保护生效时，修改超时、启动和停止请求均返回 `-RT_EBUSY`。`reboot` 使用看门狗复位。写保护模式 3 锁定时无法通过看门狗重启。可打开受保护的看门狗以查询和喂狗。若引导程序设置了非零清零阈值，计数超过阈值后才能喂狗，过早操作返回 `-RT_EBUSY`。
 

@@ -96,6 +96,42 @@ void aic_ge_reset(void)
 }
 #endif
 
+#if defined(BSP_USING_PWM) || defined(BSP_USING_CLOCK_TIMER)
+static rt_uint32_t pwm_hz;
+
+rt_uint32_t aic_pwm_clock_rate(void)
+{
+    return pwm_hz;
+}
+
+static void pwm_clock_init(void)
+{
+    rt_uint32_t pll = aic_read32(AIC_CMU_BASE + AIC_CMU_PLL_INT1_GEN);
+    rt_ubase_t reg = AIC_CMU_BASE + AIC_CMU_PWM_REG;
+    rt_uint64_t rate = 24000000ULL;
+    rt_uint32_t div;
+
+    /* Preserve the loader's PLL. Direct ELF boots may use OSC24M bypass. */
+    if (pll & AIC_CMU_PLL_OUT)
+    {
+        if (!(pll & AIC_CMU_PLL_ENABLE) || !(pll & AIC_CMU_PLL_SYS_OUT))
+        {
+            return;
+        }
+        rate *= ((pll >> 8) & 0xffU) + 1;
+        rate /= ((pll & 1U) + 1) * (((pll >> 4) & 3U) + 1);
+    }
+    div = (rate + 99999999U) / 100000000U;
+    if (!div || div > AIC_CMU_PWM_DIV_MASK + 1)
+    {
+        return;
+    }
+    aic_write32(reg, (aic_read32(reg) & ~AIC_CMU_PWM_DIV_MASK) | (div - 1));
+    aic_cmu_enable(reg, AIC_CMU_BUS_GATE | AIC_CMU_MODULE_GATE);
+    pwm_hz = rate / div;
+}
+#endif
+
 void aic_peripheral_clock_init(void)
 {
 #ifdef BSP_USING_I2C0
@@ -121,12 +157,8 @@ void aic_peripheral_clock_init(void)
 #endif
 #endif
 
-#ifdef BSP_USING_PWM
-    /* Divide the board's 1.2 GHz PLL_INT1 by 12 for a 100 MHz PWM clock. */
-    rt_ubase_t pwm_clk = AIC_CMU_BASE + AIC_CMU_PWM_REG;
-
-    aic_write32(pwm_clk, (aic_read32(pwm_clk) & ~AIC_CMU_PWM_DIV_MASK) | 11U);
-    aic_cmu_enable(pwm_clk, AIC_CMU_BUS_GATE | AIC_CMU_MODULE_GATE);
+#if defined(BSP_USING_PWM) || defined(BSP_USING_CLOCK_TIMER)
+    pwm_clock_init();
 #endif
 
 #ifdef BSP_USING_CAN0

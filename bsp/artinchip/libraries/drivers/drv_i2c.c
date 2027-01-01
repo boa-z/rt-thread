@@ -14,6 +14,8 @@
 #define I2C_DATA      0x10
 #define I2C_SS_HIGH   0x20
 #define I2C_SS_LOW    0x24
+#define I2C_FS_HIGH   0x28
+#define I2C_FS_LOW    0x2c
 #define I2C_SDA_HOLD  0x30
 #define I2C_IRQ_MASK  0x38
 #define I2C_IRQ_CLEAR 0x3c
@@ -27,6 +29,7 @@
 #define CTL_MASTER      (1U << 0)
 #define CTL_SLAVE_OFF   (1U << 1)
 #define CTL_STANDARD    (1U << 4)
+#define CTL_FAST        (2U << 4)
 #define CTL_RESTART     (1U << 6)
 #define DATA_READ       (1U << 8)
 #define DATA_STOP       (1U << 9)
@@ -135,6 +138,41 @@ static rt_err_t i2c_message(rt_ubase_t base, struct rt_i2c_msg *msg,
     return RT_EOK;
 }
 
+/* The I2C core holds the bus mutex and updates max_hz between transfers.
+ * Program timing only while disabled. Round up to respect the requested
+ * ceiling, including the fast-mode minimum low time of 1.3 us. */
+static rt_err_t i2c_set_timing(struct aic_i2c *dev)
+{
+    struct rt_i2c_configuration *cfg = &dev->bus.config;
+    rt_ubase_t base = dev->base;
+    rt_uint32_t hz = cfg->max_hz;
+    rt_uint32_t cycles, low, high;
+    rt_bool_t fast;
+
+    if (hz < 200)
+    {
+        return -RT_EINVAL;
+    }
+    if (hz > 400000)
+    {
+        hz = 400000;
+    }
+    cycles = (24000000U + hz - 1) / hz;
+    low = (cycles + 1) / 2;
+    fast = hz > 100000;
+    if (fast && low < 32)
+    {
+        low = 32;
+    }
+    high = cycles - low;
+    /* APB1 at 24 MHz. HCNT + spike + 8 and LCNT + 1. */
+    aic_write32(base + I2C_CTL, CTL_MASTER | CTL_SLAVE_OFF | CTL_RESTART | (fast ? CTL_FAST : CTL_STANDARD));
+    aic_write32(base + (fast ? I2C_FS_HIGH : I2C_SS_HIGH), high - 11);
+    aic_write32(base + (fast ? I2C_FS_LOW : I2C_SS_LOW), low - 1);
+    cfg->usage_freq = 24000000U / cycles;
+    return RT_EOK;
+}
+
 static rt_ssize_t i2c_xfer(struct rt_i2c_bus_device *bus, struct rt_i2c_msg msgs[],
                            rt_uint32_t num)
 {
@@ -169,6 +207,11 @@ static rt_ssize_t i2c_xfer(struct rt_i2c_bus_device *bus, struct rt_i2c_msg msgs
         return ret;
     }
     aic_write32(base + I2C_IRQ_CLEAR, IRQ_ABORT | IRQ_STOP);
+    ret = i2c_set_timing(dev);
+    if (ret != RT_EOK)
+    {
+        return ret;
+    }
     aic_write32(base + I2C_TARGET, msgs[0].addr);
     ret = i2c_enable(base, ENABLE_ON);
     for (i = 0; i < num && ret == RT_EOK; i++)
@@ -207,35 +250,45 @@ static const struct rt_i2c_bus_device_ops i2c_ops = {
     .master_xfer = i2c_xfer,
 };
 
+static rt_err_t i2c_register(struct aic_i2c *dev)
+{
+    rt_ubase_t base = dev->base;
+    rt_err_t ret = i2c_enable(base, 0);
+
+    if (ret != RT_EOK)
+    {
+        return ret;
+    }
+    aic_write32(base + I2C_IRQ_MASK, 0);
+    aic_write32(base + I2C_SPIKE_LEN, 3);
+    aic_write32(base + I2C_SDA_HOLD, 8);
+    dev->bus.ops = &i2c_ops;
+    dev->bus.config.max_hz = 100000;
+    ret = i2c_set_timing(dev);
+    if (ret != RT_EOK)
+    {
+        return ret;
+    }
+    return rt_i2c_bus_device_register(&dev->bus, dev->name);
+}
+
 static int aic_i2c_init(void)
 {
-    rt_size_t i;
-    rt_err_t ret;
+    rt_err_t result = RT_EOK;
 
-    for (i = 0; i < sizeof(controllers) / sizeof(controllers[0]); i++)
+    /* A stuck controller must not prevent registration of unrelated buses. */
+    for (rt_size_t i = 0; i < sizeof(controllers) / sizeof(controllers[0]); i++)
     {
-        struct aic_i2c *dev = &controllers[i];
-        rt_ubase_t base = dev->base;
-
-        ret = i2c_enable(base, 0);
+        rt_err_t ret = i2c_register(&controllers[i]);
         if (ret != RT_EOK)
         {
-            return ret;
-        }
-        aic_write32(base + I2C_IRQ_MASK, 0);
-        aic_write32(base + I2C_CTL, CTL_MASTER | CTL_SLAVE_OFF | CTL_STANDARD | CTL_RESTART);
-        /* 24 MHz APB1, 100 kHz SCL. High = HCNT + spike + 8, low = LCNT + 1. */
-        aic_write32(base + I2C_SPIKE_LEN, 3);
-        aic_write32(base + I2C_SS_HIGH, 109);
-        aic_write32(base + I2C_SS_LOW, 119);
-        aic_write32(base + I2C_SDA_HOLD, 8);
-        dev->bus.ops = &i2c_ops;
-        ret = rt_i2c_bus_device_register(&dev->bus, dev->name);
-        if (ret != RT_EOK)
-        {
-            return ret;
+            rt_kprintf("%s registration failed (%d)\n", controllers[i].name, ret);
+            if (result == RT_EOK)
+            {
+                result = ret;
+            }
         }
     }
-    return RT_EOK;
+    return result;
 }
 INIT_DEVICE_EXPORT(aic_i2c_init);
