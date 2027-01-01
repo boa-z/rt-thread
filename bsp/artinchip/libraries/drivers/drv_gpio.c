@@ -10,6 +10,10 @@
 #include <rthw.h>
 #include <interrupt.h>
 #include <drivers/misc.h>
+#ifdef RT_USING_DM
+#include <drivers/ofw_irq.h>
+#include "dev_pin_dm.h"
+#endif
 
 #include "aic_gpio_reg.h"
 #include "aic_soc.h"
@@ -323,7 +327,27 @@ static void aic_gpio_isr(int vector, void *param)
     }
 }
 
+#ifdef RT_USING_DM
+/* <bank offset flags>, with bank A numbered zero. */
+static rt_ssize_t aic_gpio_parse(struct rt_device *device, struct rt_ofw_cell_args *args, rt_uint32_t *flags)
+{
+    if (args->args_count != 3 || args->args[0] >= AIC_GPIO_GROUP_COUNT ||
+        args->args[1] >= AIC_GPIO_PINS_PER_GROUP)
+    {
+        return -RT_EINVAL;
+    }
+    if (flags)
+    {
+        *flags = args->args[2];
+    }
+    return args->args[0] * AIC_GPIO_PINS_PER_GROUP + args->args[1];
+}
+#endif
+
 static const struct rt_pin_ops aic_gpio_ops = {
+#ifdef RT_USING_DM
+    .pin_parse = aic_gpio_parse,
+#endif
     .pin_attach_irq = aic_gpio_attach,
     .pin_detach_irq = aic_gpio_detach,
     .pin_irq_enable = aic_gpio_irq_enable,
@@ -333,14 +357,8 @@ static const struct rt_pin_ops aic_gpio_ops = {
     .pin_get = aic_gpio_pin_get,
 };
 
-static int aic_gpio_init(void)
+static void aic_gpio_irq_init(void)
 {
-    rt_err_t err = rt_device_pin_register("gpio", &aic_gpio_ops, RT_NULL);
-
-    if (err != RT_EOK)
-    {
-        return err;
-    }
     for (rt_ubase_t group = 0; group < AIC_GPIO_IRQ_GROUPS; group++)
     {
         rt_ubase_t base = AIC_GPIO_BASE + group * AIC_GPIO_GROUP_STRIDE;
@@ -353,6 +371,95 @@ static int aic_gpio_init(void)
          * through interrupt completion and gate individual pins in IRQ_EN. */
         rt_hw_interrupt_umask(irq);
     }
+}
+
+#ifdef RT_USING_DM
+static rt_err_t aic_gpio_probe(struct rt_platform_device *pdev)
+{
+    static struct rt_device_pin gpio;
+    struct rt_ofw_node *np = pdev->parent.ofw_node;
+    rt_uint64_t base, size;
+    rt_uint32_t cells;
+    rt_err_t err;
+
+    if (gpio.parent.ofw_node)
+    {
+        return -RT_EBUSY;
+    }
+    if (rt_ofw_get_address(np, 0, &base, &size) || base != AIC_GPIO_BASE ||
+        size < AIC_GPIO_GROUP_COUNT * AIC_GPIO_GROUP_STRIDE ||
+        !rt_ofw_prop_read_bool(np, "gpio-controller") ||
+        rt_ofw_prop_read_u32(np, "#gpio-cells", &cells) || cells != 3)
+    {
+        return -RT_EINVAL;
+    }
+
+    /* Check all bank routes before publishing the pin range or enabling IRQs. */
+    for (rt_size_t group = 0; group < AIC_GPIO_IRQ_GROUPS; group++)
+    {
+        struct rt_ofw_cell_args args;
+        int irq;
+
+        if (rt_ofw_parse_irq_cells(np, group, &args))
+        {
+            return -RT_EINVAL;
+        }
+        if (!args.args_count || args.args[0] != AIC_GPIO_IRQ(group) ||
+            !rt_ofw_prop_read_bool(args.data, "interrupt-controller"))
+        {
+            rt_ofw_node_put(args.data);
+            return -RT_EINVAL;
+        }
+        irq = rt_ofw_map_irq(&args);
+        if (irq < 0 || irq != AIC_IRQ_VECTOR(AIC_GPIO_IRQ(group)))
+        {
+            return -RT_EINVAL;
+        }
+    }
+
+    gpio.ops = &aic_gpio_ops;
+    err = pin_api_init(&gpio, AIC_GPIO_PIN_COUNT);
+    if (err != RT_EOK)
+    {
+        return err;
+    }
+    aic_gpio_irq_init();
+    gpio.parent.ofw_node = np;
+    pdev->parent.user_data = &gpio;
+    rt_dm_dev_bind_fwdata(&pdev->parent, RT_NULL, &gpio);
     return RT_EOK;
 }
-INIT_DEVICE_EXPORT(aic_gpio_init);
+
+static const struct rt_ofw_node_id aic_gpio_ids[] = {
+#ifdef AIC_SOC_D13X
+    { .compatible = "artinchip,d133-gpio" },
+#else
+    { .compatible = "artinchip,d213-gpio" },
+#endif
+    { /* sentinel */ },
+};
+
+static struct rt_platform_driver aic_gpio_driver = {
+    .name = "aic-gpio",
+    .ids = aic_gpio_ids,
+    .probe = aic_gpio_probe,
+};
+#endif
+
+static int aic_gpio_init(void)
+{
+#ifdef RT_USING_DM
+    return rt_platform_driver_register(&aic_gpio_driver);
+#else
+    rt_err_t err = rt_device_pin_register("gpio", &aic_gpio_ops, RT_NULL);
+
+    if (err != RT_EOK)
+    {
+        return err;
+    }
+    aic_gpio_irq_init();
+    return RT_EOK;
+#endif
+}
+/* Make pin lookups available to device-level consumers such as the LCD. */
+INIT_PREV_EXPORT(aic_gpio_init);

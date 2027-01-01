@@ -104,10 +104,11 @@ config BSP_USING_I2C3
 config BSP_USING_GT911
     bool "Enable GT911 capacitive touch on I2C3"
     depends on BSP_USING_I2C3 && BSP_USING_GPIO
+    depends on !RT_INPUT_TOUCHSCREEN_GOODIX
     select RT_USING_TOUCH
     default n
     help
-        Register a polled single-pointer touch device on PA.8-PA.11.
+        Register a single-pointer touch device with polling or INT_RX on PA.8-PA.11.
         These pins are shared with the resistive touch interface.
 
 config BSP_USING_TSEN

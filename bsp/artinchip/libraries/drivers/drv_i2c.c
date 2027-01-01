@@ -5,6 +5,7 @@
  */
 
 #include <rtdevice.h>
+#include <drivers/misc.h>
 #include <riscv_timer.h>
 #include "aic_soc.h"
 
@@ -250,7 +251,7 @@ static const struct rt_i2c_bus_device_ops i2c_ops = {
     .master_xfer = i2c_xfer,
 };
 
-static rt_err_t i2c_register(struct aic_i2c *dev)
+static rt_err_t i2c_register(struct aic_i2c *dev, rt_uint32_t max_hz)
 {
     rt_ubase_t base = dev->base;
     rt_err_t ret = i2c_enable(base, 0);
@@ -263,7 +264,7 @@ static rt_err_t i2c_register(struct aic_i2c *dev)
     aic_write32(base + I2C_SPIKE_LEN, 3);
     aic_write32(base + I2C_SDA_HOLD, 8);
     dev->bus.ops = &i2c_ops;
-    dev->bus.config.max_hz = 100000;
+    dev->bus.config.max_hz = max_hz;
     ret = i2c_set_timing(dev);
     if (ret != RT_EOK)
     {
@@ -272,14 +273,70 @@ static rt_err_t i2c_register(struct aic_i2c *dev)
     return rt_i2c_bus_device_register(&dev->bus, dev->name);
 }
 
+#ifdef RT_USING_DM
+static rt_err_t aic_i2c_probe(struct rt_platform_device *pdev)
+{
+    struct rt_ofw_node *np = pdev->parent.ofw_node;
+    int index = rt_ofw_get_alias_id(np, "i2c");
+    rt_uint64_t base, size;
+
+    /* Clocks and pins are configured only for the board-selected ports. */
+    if (index < 0 || index > 3 || rt_ofw_get_address(np, 0, &base, &size) ||
+        base != AIC_I2C_BASE(index) || size < I2C_SPIKE_LEN + sizeof(rt_uint32_t))
+    {
+        return -RT_EINVAL;
+    }
+    for (rt_size_t i = 0; i < RT_ARRAY_SIZE(controllers); i++)
+    {
+        struct aic_i2c *dev = &controllers[i];
+        struct i2c_timings timings;
+        rt_err_t ret;
+
+        if (dev->base != base)
+        {
+            continue;
+        }
+        ret = i2c_timings_ofw_parse(np, &timings, RT_TRUE);
+        if (ret != RT_EOK)
+        {
+            return ret;
+        }
+        /* The I2C core scans child nodes during bus registration. */
+        dev->bus.parent.ofw_node = np;
+        ret = i2c_register(dev, timings.bus_freq_hz);
+        if (ret != RT_EOK)
+        {
+            dev->bus.parent.ofw_node = RT_NULL;
+            return ret;
+        }
+        pdev->parent.user_data = &dev->bus;
+        rt_dm_dev_bind_fwdata(&pdev->parent, RT_NULL, &dev->bus);
+        return RT_EOK;
+    }
+    return -RT_ENOSYS;
+}
+
+static const struct rt_ofw_node_id aic_i2c_ids[] = {
+    { .compatible = "artinchip,d133-i2c" },
+    { .compatible = "artinchip,d213-i2c" },
+    { /* sentinel */ },
+};
+
+static struct rt_platform_driver aic_i2c_driver = {
+    .name = "aic-i2c",
+    .ids = aic_i2c_ids,
+    .probe = aic_i2c_probe,
+};
+RT_PLATFORM_DRIVER_EXPORT(aic_i2c_driver);
+#else
 static int aic_i2c_init(void)
 {
     rt_err_t result = RT_EOK;
 
     /* A stuck controller must not prevent registration of unrelated buses. */
-    for (rt_size_t i = 0; i < sizeof(controllers) / sizeof(controllers[0]); i++)
+    for (rt_size_t i = 0; i < RT_ARRAY_SIZE(controllers); i++)
     {
-        rt_err_t ret = i2c_register(&controllers[i]);
+        rt_err_t ret = i2c_register(&controllers[i], 100000);
         if (ret != RT_EOK)
         {
             rt_kprintf("%s registration failed (%d)\n", controllers[i].name, ret);
@@ -292,3 +349,4 @@ static int aic_i2c_init(void)
     return result;
 }
 INIT_DEVICE_EXPORT(aic_i2c_init);
+#endif

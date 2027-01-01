@@ -96,6 +96,7 @@ config BSP_USING_I2C2
 config BSP_USING_GT911
     bool "Enable GT911 on I2C2 with reset PA.10 and interrupt PA.11"
     depends on BSP_USING_I2C2 && BSP_USING_GPIO
+    depends on !RT_INPUT_TOUCHSCREEN_GOODIX
     select RT_USING_TOUCH
     default n
 

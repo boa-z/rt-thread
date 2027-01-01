@@ -37,7 +37,7 @@ SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认
 | 选项 | 设备与引脚 |
 |---|---|
 | `BSP_USING_I2C0/1/2` | `i2c0` PD0/1、`i2c1` PA2/3、`i2c2` PA8/9，需要外部上拉 |
-| `BSP_USING_GT911` | 轮询设备 `touch`，I2C2 地址 0x5d，PA10 复位，PA11 INT，依赖 GPIO |
+| `BSP_USING_GT911` | `touch` 支持轮询和中断接收，I2C2 地址 0x5d，PA10 复位，PA11 INT，依赖 GPIO |
 | `BSP_USING_TSEN` | ADC v1/v2 设备 `tsen`，通道 0/1 输出片内温度的 12 位原始采样值，未做摄氏度校准 |
 | `BSP_USING_GPAI` | ADC v1/v2 设备 `adc0`，PA2 或 PA3 对应通道 2 或 3，输出 12 位原始值，需先关闭 I2C1 |
 | `BSP_USING_PWM` | `pwm0` 通道 0，PD7 输出 PWM0_B，PD0–7 与 LCD 数据线复用 |
@@ -73,15 +73,50 @@ RISC-V New Common 负责启动、异常入口、线程切换、浮点上下文�
 
 链接脚本为镜像、BSS 和启动栈预留空间，堆从 16 字节对齐的 `__heap_start` 延伸至 `__heap_end`。默认独立中断栈为 4096 字节，位于 BSS 中。
 
-## 可选的设备树中断配置
+## 可选的设备树与驱动模型
 
 默认配置沿用板级中断初始化。安装设备树编译器 `dtc`，保留系统堆并在
 `scons --menuconfig` 中启用 `RT_USING_DM`，即可使用 RT-Thread 的 OFW 和
 PIC 驱动初始化 E907 CLIC。SCons 将 `board/rtthread.dts` 编译为
-`build/rtthread.dtb` 并嵌入镜像。设备树描述 CPU、定时器、中断控制器和 SPI 总线。
-启用 SPI 后，驱动通过 spi 别名绑定控制器节点，使用硬件 CS0。
-时钟、引脚复用和外设注册仍由 BSP 管理。驱动应通过 `AIC_IRQ_VECTOR(n)`
-将硬件中断号转换为 RT-Thread 分配的中断号。
+`build/rtthread.dtb` 并嵌入镜像。驱动通过 `AIC_IRQ_VECTOR(n)`
+将硬件中断号转换为 RT-Thread 中断号。BSP 负责时钟和引脚复用。
+启用 SPI 后，驱动通过别名绑定控制器节点，使用硬件 CS0。
+
+启用 `BSP_USING_GPIO` 后，平台驱动将 `gpio@18700000` 绑定到 PIN 接口。
+各组中断按顺序填写（CLIC 68–72）。引脚格式为 `<&gpio 组号 引脚号 标志>`，
+A 组编号为 0，组内引脚编号为 0–31。触摸屏使用低电平有效的复位线
+`reset-gpios = <&gpio 0 10 1>;` 和双向 INT 线 `irq-gpios = <&gpio 0 11 0>;`。
+两项都必须配置。禁用 GPIO 控制器后，GPIO 和触摸设备均不会注册。
+
+平台驱动分别探测每个已启用的 I²C 控制器。`i2cN` 别名和寄存器地址范围须与
+`BSP_USING_I2CN` 对应。可在控制器节点用 `clock-frequency` 设置初始速率上限，
+单位为 Hz，默认 100000，最高 400000。上限低于 200 时，该总线注册失败。
+
+启用 GPIO、I²C2 和 `BSP_USING_GT911` 后，I²C 核心在 I²C2 上枚举
+`goodix,gt911`，板级驱动注册 `touch` 设备。默认地址为 `0x5d`。
+如需选择 `0x14`，请将子节点名改为 `touchscreen@14`，并设置 `reg = <0x14>;`。
+驱动按地址设置复位时的 INT 电平。在子节点设置 `status = "disabled";` 可单独
+关闭触摸探测。通用驱动 `RT_INPUT_TOUCHSCREEN_GOODIX` 与 `BSP_USING_GT911` 互斥。
+
+可选的多点触摸方案依赖独立的 Input Touch 和 Goodix 修复，分别处理各触点状态、
+电平中断和轮询回退。保留 GPIO 和 I²C2，启用 `RT_USING_DM`、`RT_USING_REGULATOR`、
+`RT_USING_INPUT`、`RT_INPUT_TOUCHSCREEN` 和 `RT_INPUT_TOUCHSCREEN_GOODIX`。
+只有一块触摸屏时，`input0` 上报所有触点，`touch0` 的接收回调在 Goodix 工作线程中
+执行，可读取每帧最后上报的触点。驱动自行管理 INT。读取配置或申请中断失败时，
+工作线程每隔 8 ms 轮询一次。若无法读取配置，可在触摸屏节点用
+`touchscreen-size-x` 和 `touchscreen-size-y` 指定像素尺寸。
+
+## GT911 触摸输入
+
+只读打开 `touch` 可轮询读取。使用中断接收时，先确认设备支持
+`RT_DEVICE_FLAG_INT_RX`，用 `rt_device_set_rx_indicate` 设置回调，再以
+`RT_DEVICE_OFLAG_RDONLY | RT_DEVICE_FLAG_INT_RX` 打开。驱动读取 `0x804d`
+确定触发模式，保留面板原有配置。该寄存器读取失败时仅支持轮询。
+
+回调在中断上下文执行，用 `RT_TOUCH_CTRL_DISABLE_INT` 屏蔽引脚中断并唤醒线程。
+电平触发时必须先安装回调再打开设备，进入回调前驱动会屏蔽中断。
+在线程中调用 `rt_device_read(dev, 0, &point, 1)`，
+即使返回 0，也要用 `RT_TOUCH_CTRL_ENABLE_INT` 重新使能中断。关闭设备后释放引脚中断。
 
 ## 编译
 

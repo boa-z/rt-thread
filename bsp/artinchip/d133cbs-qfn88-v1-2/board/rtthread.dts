@@ -7,7 +7,47 @@
     #size-cells = <1>;
 
     aliases {
+        i2c0 = &i2c0;
+        i2c1 = &i2c1;
+        i2c2 = &i2c2;
         spi0 = &spi0;
+    };
+
+    gpio: gpio@18700000 {
+        compatible = "artinchip,d133-gpio";
+        reg = <0x18700000 0x1000>;
+        gpio-controller;
+        #gpio-cells = <3>;
+        interrupts-extended = <&clic 68 0>, <&clic 69 0>, <&clic 70 0>,
+                              <&clic 71 0>, <&clic 72 0>;
+    };
+
+    i2c0: i2c@19220000 {
+        compatible = "artinchip,d133-i2c";
+        reg = <0x19220000 0x1000>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+    };
+
+    i2c1: i2c@19221000 {
+        compatible = "artinchip,d133-i2c";
+        reg = <0x19221000 0x1000>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+    };
+
+    i2c2: i2c@19222000 {
+        compatible = "artinchip,d133-i2c";
+        reg = <0x19222000 0x1000>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        touchscreen@5d {
+            compatible = "goodix,gt911";
+            reg = <0x5d>;
+            reset-gpios = <&gpio 0 10 1>;
+            irq-gpios = <&gpio 0 11 0>;
+        };
     };
 
     spi0: spi@10400000 {
@@ -34,7 +74,7 @@
         reg = <0x20000000 0x10000>;
     };
 
-    interrupt-controller@20800000 {
+    clic: interrupt-controller@20800000 {
         compatible = "thead,e907-clic";
         reg = <0x20800000 0x10000>;
         interrupt-controller;

@@ -1,10 +1,13 @@
+import os
 from building import *
 
 group = []
 if any(GetDepend('BSP_USING_UART%d' % index) for index in range(8)):
     group = DefineGroup('ArtInChip UART', ['drv_uart.c'], depend=['RT_USING_SERIAL'])
 if GetDepend('BSP_USING_GPIO'):
-    group += DefineGroup('ArtInChip GPIO', ['drv_gpio.c'], depend=['RT_USING_PIN'])
+    Import('RTT_ROOT')
+    pin_path = [os.path.join(RTT_ROOT, 'components', 'drivers', 'pin')] if GetDepend('RT_USING_DM') else []
+    group += DefineGroup('ArtInChip GPIO', ['drv_gpio.c'], depend=['RT_USING_PIN'], LOCAL_CPPPATH=pin_path)
 if GetDepend('BSP_USING_WDT'):
     group += DefineGroup('ArtInChip WDT', ['drv_wdt.c'], depend=['RT_USING_WDT'])
 if GetDepend('BSP_USING_RTC') and not GetDepend('RT_USING_SOFT_RTC'):

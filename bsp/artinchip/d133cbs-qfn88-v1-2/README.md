@@ -37,7 +37,7 @@ Select these in `scons --menuconfig`. They default off. Check external wiring be
 | Option | Device and pins |
 |---|---|
 | `BSP_USING_I2C0/1/2` | `i2c0` PD0/1, `i2c1` PA2/3, `i2c2` PA8/9. Use external pull-ups. |
-| `BSP_USING_GT911` | Polled `touch` on I2C2 at 0x5d, PA10 reset, PA11 INT. Requires GPIO. |
+| `BSP_USING_GT911` | `touch` with polling or INT_RX on I2C2 at 0x5d, PA10 reset, PA11 INT. Requires GPIO. |
 | `BSP_USING_TSEN` | Raw 12-bit thermal samples on `tsen` channels 0/1 (ADC v1/v2), without Celsius calibration |
 | `BSP_USING_GPAI` | ADC v1/v2 `adc0`, raw 12-bit channel 2 or 3 on PA2 or PA3. Disable I2C1 first. |
 | `BSP_USING_PWM` | `pwm0` channel 0, PWM0_B on PD7. PD0–7 also carry LCD data. |
@@ -73,17 +73,64 @@ RISC-V New Common handles startup, trap entry, thread switching, floating-point 
 
 The linker reserves space for the image, BSS and startup stack. The heap starts at the 16-byte aligned `__heap_start` and ends at `__heap_end`. The default 4096-byte IRQ stack resides in BSS.
 
-## Optional device tree interrupt setup
+## Optional device tree and driver model
 
 The default build retains board interrupt setup. To use RT-Thread OFW and
 PIC drivers for the E907 CLIC, install `dtc`, keep the system heap enabled
 and enable `RT_USING_DM` in `scons --menuconfig`. SCons compiles
 `board/rtthread.dts` into `build/rtthread.dtb` and embeds it in the image.
-The tree describes the CPU, timer, interrupt controllers and SPI buses.
-Enabled SPI buses use their SPI aliases to bind controller nodes and drive
-native CS0. The BSP still
-manages clocks, pinmux and peripheral registration. Drivers use
-`AIC_IRQ_VECTOR(n)` to translate hardware IDs to RT-Thread IRQ numbers.
+Drivers use `AIC_IRQ_VECTOR(n)` to translate hardware IDs to RT-Thread IRQ
+numbers. The BSP manages clocks and pinmux. Enabled SPI buses use their
+aliases to bind controller nodes and drive native CS0.
+
+With `BSP_USING_GPIO`, the platform driver binds `gpio@18700000` to the PIN
+API. Keep the bank interrupts in order (CLIC 68–72). GPIO references use
+`<&gpio bank pin flags>`, with bank A numbered 0 and pins numbered 0–31.
+The panel uses `reset-gpios = <&gpio 0 10 1>;` for active-low reset and
+`irq-gpios = <&gpio 0 11 0>;` for the bidirectional INT line. Both are
+required. Disabling the controller prevents GPIO and touch registration.
+
+The platform driver probes each enabled I²C controller independently.
+Keep its `i2cN` alias and register range consistent with `BSP_USING_I2CN`.
+The optional `clock-frequency` property sets the initial speed limit in Hz.
+It defaults to 100000 and the controller caps it at 400000. A limit below
+200 prevents that bus from registering.
+
+With GPIO, I²C2 and `BSP_USING_GT911` enabled, the I²C core enumerates
+`goodix,gt911` on I²C2. The board driver registers the `touch` device.
+The default address is `0x5d`. To select `0x14`, change both the node name to
+`touchscreen@14` and its address to `reg = <0x14>;`. The driver sets INT
+during reset to match the address. Setting `status = "disabled";` on the
+child keeps the bus available without probing the panel.
+The generic `RT_INPUT_TOUCHSCREEN_GOODIX` driver and `BSP_USING_GT911`
+are mutually exclusive.
+
+The optional multitouch path requires the separate Input Touch and Goodix
+fixes for per-slot events, level interrupts and polling fallback.
+Keep GPIO and I²C2 enabled and select
+`RT_USING_DM`, `RT_USING_REGULATOR`, `RT_USING_INPUT`, `RT_INPUT_TOUCHSCREEN`
+and `RT_INPUT_TOUCHSCREEN_GOODIX`. With a single panel, `input0` reports all
+contact slots. The `touch0` RX callback runs in the Goodix worker and can
+read the last slot in each frame. The worker manages INT and polls every
+8 ms if it cannot read the configuration or acquire the IRQ. Set
+`touchscreen-size-x` and `touchscreen-size-y` on the panel node to supply
+the pixel dimensions when the configuration is unavailable.
+
+## GT911 input
+
+A read-only open supports polling. For interrupts, check that `touch`
+advertises `RT_DEVICE_FLAG_INT_RX`, install an RX callback with
+`rt_device_set_rx_indicate` and open with
+`RT_DEVICE_OFLAG_RDONLY | RT_DEVICE_FLAG_INT_RX`. The driver reads the
+trigger mode from `0x804d` without changing panel settings. If that read
+fails, only polling is available.
+
+The callback runs in interrupt context. Mask the pin with
+`RT_TOUCH_CTRL_DISABLE_INT` and wake a thread. Level-triggered opens require
+a callback and the driver masks the pin before invoking it. In the thread,
+call `rt_device_read(dev, 0, &point, 1)` and then `RT_TOUCH_CTRL_ENABLE_INT`
+even if the read returned zero.
+Closing the device releases the pin interrupt.
 
 ## Build
 

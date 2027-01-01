@@ -30,15 +30,38 @@
 
 UART0 面向交互式控制台，持续输入或调度长时间延迟可能导致数据丢失。控制台使用轮询发送，不支持流控。BSP 提供 UART0 所需的时钟、复位和引脚配置，Bootloader 初始化 DDR 和系统 PLL，启用 LVDS1 时 BSP 配置显示 PLL_FRA2。
 
-## 可选的设备树中断配置
+## 可选的设备树与驱动模型
 
 默认配置沿用板级中断初始化。安装设备树编译器 `dtc`，保留系统堆并在
 `scons --menuconfig` 中启用 `RT_USING_DM`，即可使用 RT-Thread 的 OFW 和
 PIC 驱动初始化 C906 INTC + PLIC。SCons 将 `board/rtthread.dts` 编译为
-`build/rtthread.dtb` 并嵌入镜像。设备树描述 CPU、定时器、中断控制器和 SPI 总线。
-启用 SPI 后，驱动通过 spi 别名绑定控制器节点，使用硬件 CS0。
-时钟、引脚复用和外设注册仍由 BSP 管理。驱动应通过 `AIC_IRQ_VECTOR(n)`
-将硬件中断号转换为 RT-Thread 分配的中断号。
+`build/rtthread.dtb` 并嵌入镜像。驱动通过 `AIC_IRQ_VECTOR(n)`
+将硬件中断号转换为 RT-Thread 中断号。BSP 负责时钟和引脚复用。
+启用 SPI 后，驱动通过别名绑定控制器节点，使用硬件 CS0。
+
+启用 `BSP_USING_GPIO` 后，平台驱动将 `gpio@18700000` 绑定到 PIN 接口。
+各组中断按顺序填写（PLIC 68–73）。引脚格式为 `<&gpio 组号 引脚号 标志>`，
+A 组编号为 0，组内引脚编号为 0–31。触摸屏使用低电平有效的复位线
+`reset-gpios = <&gpio 0 8 1>;` 和双向 INT 线 `irq-gpios = <&gpio 0 9 0>;`。
+两项都必须配置。禁用 GPIO 控制器后，GPIO 和触摸设备均不会注册。
+
+平台驱动分别探测每个已启用的 I²C 控制器。`i2cN` 别名和寄存器地址范围须与
+`BSP_USING_I2CN` 对应。可在控制器节点用 `clock-frequency` 设置初始速率上限，
+单位为 Hz，默认 100000，最高 400000。上限低于 200 时，该总线注册失败。
+
+启用 GPIO、I²C3 和 `BSP_USING_GT911` 后，I²C 核心在 I²C3 上枚举
+`goodix,gt911`，板级驱动注册 `touch` 设备。默认地址为 `0x5d`。
+如需选择 `0x14`，请将子节点名改为 `touchscreen@14`，并设置 `reg = <0x14>;`。
+驱动按地址设置复位时的 INT 电平。在子节点设置 `status = "disabled";` 可单独
+关闭触摸探测。通用驱动 `RT_INPUT_TOUCHSCREEN_GOODIX` 与 `BSP_USING_GT911` 互斥。
+
+可选的多点触摸方案依赖独立的 Input Touch 和 Goodix 修复，分别处理各触点状态、
+电平中断和轮询回退。保留 GPIO 和 I²C3，启用 `RT_USING_DM`、`RT_USING_REGULATOR`、
+`RT_USING_INPUT`、`RT_INPUT_TOUCHSCREEN` 和 `RT_INPUT_TOUCHSCREEN_GOODIX`。
+只有一块触摸屏时，`input0` 上报所有触点，`touch0` 的接收回调在 Goodix 工作线程中
+执行，可读取每帧最后上报的触点。驱动自行管理 INT。读取配置或申请中断失败时，
+工作线程每隔 8 ms 轮询一次。若无法读取配置，可在触摸屏节点用
+`touchscreen-size-x` 和 `touchscreen-size-y` 指定像素尺寸。
 
 ## 构建与配置
 
@@ -232,7 +255,17 @@ GMAC0 需要 GPIO、lwIP 和以太网接收线程。PLL_INT1 应为 1.2 GHz，PE
 
 ## GT911 触摸与 LVGL
 
-在配有 GT911 的屏幕上启用 GPIO、I²C3 和 `BSP_USING_GT911`。PA.8 接复位，PA.9 接 INT，PA.10 和 PA.11 接 SCL 和 SDA，与电阻触摸和 JTAG 共用引脚。复位时 INT 保持低电平，选择地址 `0x5d`。驱动读取产品 ID 和面板坐标范围，保留出厂配置。以只读方式打开 `touch`，通过 `RT_TOUCH_CTRL_GET_INFO` 获取范围，使用 `rt_device_read(dev, 0, &point, 1)` 轮询一个 `struct rt_touch_data`。返回 1 表示按下、移动或抬起，返回 0 时保留上一次的触摸状态。多指触摸时跟踪首个触点，直至该触点抬起。
+在配有 GT911 的屏幕上启用 GPIO、I²C3 和 `BSP_USING_GT911`。PA.8 接复位，PA.9 接 INT，PA.10 和 PA.11 接 SCL 和 SDA，与电阻触摸和 JTAG 共用引脚。默认在复位时将 INT 拉低，选择地址 `0x5d`。驱动读取产品 ID 和面板坐标范围，保留出厂配置。以只读方式打开 `touch`，通过 `RT_TOUCH_CTRL_GET_INFO` 获取范围，使用 `rt_device_read(dev, 0, &point, 1)` 轮询一个 `struct rt_touch_data`。返回 1 表示按下、移动或抬起，返回 0 时保留上一次的触摸状态。多指触摸时跟踪首个触点，直至该触点抬起。
+
+使用中断接收时，先确认设备支持
+`RT_DEVICE_FLAG_INT_RX`，用 `rt_device_set_rx_indicate` 设置回调，再以
+`RT_DEVICE_OFLAG_RDONLY | RT_DEVICE_FLAG_INT_RX` 打开。驱动读取 `0x804d`
+确定触发模式，保留面板原有配置。该寄存器读取失败时仅支持轮询。
+
+回调在中断上下文执行，用 `RT_TOUCH_CTRL_DISABLE_INT` 屏蔽引脚中断并唤醒线程。
+电平触发时必须先安装回调再打开设备，进入回调前驱动会屏蔽中断。
+在线程中调用 `rt_device_read(dev, 0, &point, 1)`，
+即使返回 0，也要用 `RT_TOUCH_CTRL_ENABLE_INT` 重新使能中断。关闭设备后释放引脚中断。
 
 此端口支持 LVGL 9.6 起的 9.x 版本，已验证 v9.6.1。使用 RT-Thread Env 的软件包索引，在 `scons --menuconfig` 中启用 `PKG_USING_LVGL`，选择 v9.6.1。若索引中较新的版本仅提供 `latest`，选择该项并将下载的软件包固定到 v9.6.1 标签。`BSP_USING_LVGL` 自动启用 LVDS1 和双缓冲。保存配置后执行 `pkgs --update`。使用 `latest` 时，依次执行 `git -C packages/LVGL-latest fetch --tags origin` 和 `git -C packages/LVGL-latest switch --detach v9.6.1`。最后执行 `scons --pyconfig-silent` 和 `scons -j8`。软件包负责创建 LVGL 线程和运行定时器。在应用中实现 `void lv_user_gui_init(void)`，确认 `lv_display_get_default()` 有效后创建界面，并通过 `pwm0` 通道 3 开启背光。触摸由 LVGL 输入回调轮询，使用期间由该线程独占 `touch`。
 

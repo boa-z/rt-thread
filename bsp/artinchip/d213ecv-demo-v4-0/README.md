@@ -30,17 +30,48 @@ See the [official board documentation](https://aicdoc.artinchip.com/topics/produ
 
 UART0 is intended for an interactive console. Sustained input or long scheduling delays may cause data loss. Console TX uses polling. Flow control is unavailable. The BSP provides the clock, reset and pin configuration required by UART0; the bootloader sets up DDR and system PLLs. Enabling LVDS1 gives the BSP control of the display PLL_FRA2.
 
-## Optional device tree interrupt setup
+## Optional device tree and driver model
 
 The default build retains board interrupt setup. To use RT-Thread OFW and
 PIC drivers for the C906 INTC + PLIC, install `dtc`, keep the system heap enabled
 and enable `RT_USING_DM` in `scons --menuconfig`. SCons compiles
 `board/rtthread.dts` into `build/rtthread.dtb` and embeds it in the image.
-The tree describes the CPU, timer, interrupt controllers and SPI buses.
-Enabled SPI buses use their SPI aliases to bind controller nodes and drive
-native CS0. The BSP still
-manages clocks, pinmux and peripheral registration. Drivers use
-`AIC_IRQ_VECTOR(n)` to translate hardware IDs to RT-Thread IRQ numbers.
+Drivers use `AIC_IRQ_VECTOR(n)` to translate hardware IDs to RT-Thread IRQ
+numbers. The BSP manages clocks and pinmux. Enabled SPI buses use their
+aliases to bind controller nodes and drive native CS0.
+
+With `BSP_USING_GPIO`, the platform driver binds `gpio@18700000` to the PIN
+API. Keep the bank interrupts in order (PLIC 68–73). GPIO references use
+`<&gpio bank pin flags>`, with bank A numbered 0 and pins numbered 0–31.
+The panel uses `reset-gpios = <&gpio 0 8 1>;` for active-low reset and
+`irq-gpios = <&gpio 0 9 0>;` for the bidirectional INT line. Both are
+required. Disabling the controller prevents GPIO and touch registration.
+
+The platform driver probes each enabled I²C controller independently.
+Keep its `i2cN` alias and register range consistent with `BSP_USING_I2CN`.
+The optional `clock-frequency` property sets the initial speed limit in Hz.
+It defaults to 100000 and the controller caps it at 400000. A limit below
+200 prevents that bus from registering.
+
+With GPIO, I²C3 and `BSP_USING_GT911` enabled, the I²C core enumerates
+`goodix,gt911` on I²C3. The board driver registers the `touch` device.
+The default address is `0x5d`. To select `0x14`, change both the node name to
+`touchscreen@14` and its address to `reg = <0x14>;`. The driver sets INT
+during reset to match the address. Setting `status = "disabled";` on the
+child keeps the bus available without probing the panel.
+The generic `RT_INPUT_TOUCHSCREEN_GOODIX` driver and `BSP_USING_GT911`
+are mutually exclusive.
+
+The optional multitouch path requires the separate Input Touch and Goodix
+fixes for per-slot events, level interrupts and polling fallback.
+Keep GPIO and I²C3 enabled and select
+`RT_USING_DM`, `RT_USING_REGULATOR`, `RT_USING_INPUT`, `RT_INPUT_TOUCHSCREEN`
+and `RT_INPUT_TOUCHSCREEN_GOODIX`. With a single panel, `input0` reports all
+contact slots. The `touch0` RX callback runs in the Goodix worker and can
+read the last slot in each frame. The worker manages INT and polls every
+8 ms if it cannot read the configuration or acquire the IRQ. Set
+`touchscreen-size-x` and `touchscreen-size-y` on the panel node to supply
+the pixel dimensions when the configuration is unavailable.
 
 ## Build and configuration
 
@@ -234,7 +265,21 @@ With `BSP_LCD_DOUBLE_BUFFER`, `framebuffer` points to the beginning of two conti
 
 ## GT911 touch and LVGL
 
-For panels with a GT911, enable GPIO, I²C3 and `BSP_USING_GT911`. PA.8 drives reset, PA.9 connects to INT and PA.10/PA.11 carry SCL/SDA. These pins are shared with resistive touch and JTAG. Holding INT low during reset selects address `0x5d`. The driver reads the product ID and coordinate limits and retains the factory configuration. Open `touch` read-only and query `RT_TOUCH_CTRL_GET_INFO`. Poll a single `struct rt_touch_data` with `rt_device_read(dev, 0, &point, 1)`. A return value of 1 indicates a press, move or release. Retain the previous state when the call returns 0. When several contacts are present the driver tracks the first one until release.
+For panels with a GT911, enable GPIO, I²C3 and `BSP_USING_GT911`. PA.8 drives reset, PA.9 connects to INT and PA.10/PA.11 carry SCL/SDA. These pins are shared with resistive touch and JTAG. The default reset sequence holds INT low to select address `0x5d`. The driver reads the product ID and coordinate limits and retains the factory configuration. Open `touch` read-only and query `RT_TOUCH_CTRL_GET_INFO`. Poll a single `struct rt_touch_data` with `rt_device_read(dev, 0, &point, 1)`. A return value of 1 indicates a press, move or release. Retain the previous state when the call returns 0. When several contacts are present the driver tracks the first one until release.
+
+For interrupts, check that `touch`
+advertises `RT_DEVICE_FLAG_INT_RX`, install an RX callback with
+`rt_device_set_rx_indicate` and open with
+`RT_DEVICE_OFLAG_RDONLY | RT_DEVICE_FLAG_INT_RX`. The driver reads the
+trigger mode from `0x804d` without changing panel settings. If that read
+fails, only polling is available.
+
+The callback runs in interrupt context. Mask the pin with
+`RT_TOUCH_CTRL_DISABLE_INT` and wake a thread. Level-triggered opens require
+a callback and the driver masks the pin before invoking it. In the thread,
+call `rt_device_read(dev, 0, &point, 1)` and then `RT_TOUCH_CTRL_ENABLE_INT`
+even if the read returned zero.
+Closing the device releases the pin interrupt.
 
 The port requires LVGL 9.x starting at 9.6 and was tested with v9.6.1. With the RT-Thread Env package index installed, enable `PKG_USING_LVGL` in `scons --menuconfig` and select the LVGL v9.6.1 tag. If the index only offers `latest` for recent versions, select it and pin the downloaded package to v9.6.1. `BSP_USING_LVGL` enables LVDS1 and double buffering. Save the configuration and run `pkgs --update`. For `latest`, run `git -C packages/LVGL-latest fetch --tags origin` and `git -C packages/LVGL-latest switch --detach v9.6.1`. Build with `scons --pyconfig-silent` and `scons -j8`. The package provides the LVGL thread and timer loop. Implement `void lv_user_gui_init(void)` in the application, check `lv_display_get_default()` before creating widgets and enable the backlight through channel 3 of `pwm0`. The LVGL input callback polls `touch` and requires exclusive access.
 
