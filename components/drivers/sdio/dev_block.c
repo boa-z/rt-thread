@@ -13,6 +13,9 @@
 #include <drivers/blk.h>
 #include <drivers/misc.h>
 #include <drivers/dev_mmcsd_core.h>
+#ifdef RT_USING_DM
+#include <drivers/core/dm.h>
+#endif
 
 #define DBG_TAG "SDIO"
 #ifdef RT_SDIO_DEBUG

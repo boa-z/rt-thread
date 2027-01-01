@@ -15,6 +15,9 @@
 #include <rtthread.h>
 #include <drivers/blk.h>
 #include <drivers/misc.h>
+#ifdef RT_USING_DM
+#include <drivers/core/dm.h>
+#endif
 
 #define to_blk_disk(dev)    rt_container_of(dev, struct rt_blk_disk, parent)
 #define to_blk(dev)         rt_container_of(dev, struct rt_blk_device, parent)

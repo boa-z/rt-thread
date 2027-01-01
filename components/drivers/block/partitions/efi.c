@@ -10,6 +10,9 @@
  */
 
 #include "efi.h"
+#ifdef RT_USING_OFW
+#include <drivers/ofw.h>
+#endif
 
 #define DBG_TAG "blk.part.efi"
 #define DBG_LVL DBG_INFO
