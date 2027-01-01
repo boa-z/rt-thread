@@ -4,7 +4,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  *
- * ArtInChip serial-v1 adapter. Register sequence adapted from Luban-Lite
+ * ArtInChip serial adapter. Register sequence adapted from Luban-Lite
  * bsp/artinchip/hal/uart/aic_hal_uart.c. No vendor OSAL or DMA dependency.
  */
 
@@ -23,6 +23,9 @@ struct aic_uart
     int irq;
     const char *name;
     rt_bool_t rx_enabled;
+#ifdef RT_USING_SERIAL_V2
+    rt_bool_t tx_enabled;
+#endif
     rt_uint64_t tx_timeout_ticks;
 };
 
@@ -76,21 +79,28 @@ static void uart_set_divisor(rt_ubase_t base, rt_uint32_t divisor)
 
 /* Called with interrupts disabled. Keep the requested RX state across a
  * failed line change, but never write IER while it aliases DLH. */
-static rt_err_t uart_sync_rx(struct aic_uart *uart)
+static rt_err_t uart_sync_irq(struct aic_uart *uart)
 {
+    rt_uint32_t ier = uart->rx_enabled ? UART_IER_RDA : 0;
+#ifdef RT_USING_SERIAL_V2
+    if (uart->tx_enabled)
+    {
+        ier |= UART_IER_THRE;
+    }
+#endif
     if (aic_read32(uart->base + UART_LCR) & UART_LCR_DLAB)
     {
         rt_hw_interrupt_mask(AIC_IRQ_VECTOR(uart->irq));
         return -RT_EIO;
     }
-    if (uart->rx_enabled)
+    if (ier)
     {
-        aic_write32(uart->base + UART_IER, UART_IER_RDA);
+        aic_write32(uart->base + UART_IER, ier);
         rt_hw_interrupt_umask(AIC_IRQ_VECTOR(uart->irq));
     }
     else
     {
-        /* Serial-v1 frees the receive FIFO after CLR_INT returns. */
+        /* The serial core frees its FIFOs after CLR_INT returns. */
         rt_hw_interrupt_mask(AIC_IRQ_VECTOR(uart->irq));
         aic_write32(uart->base + UART_IER, 0);
     }
@@ -116,7 +126,7 @@ static rt_err_t aic_uart_configure(struct rt_serial_device *serial,
         cfg->flowcontrol != RT_SERIAL_FLOWCONTROL_NONE)
     {
         /* With five data bits the hardware STOP bit means 1.5 stop bits,
-         * which serial-v1 cannot represent. Reject a request for two. */
+         * which this driver cannot represent. Reject a request for two. */
         return -RT_EINVAL;
     }
     lcr = cfg->data_bits - DATA_BITS_5;
@@ -155,6 +165,13 @@ static rt_err_t aic_uart_configure(struct rt_serial_device *serial,
     for (;;)
     {
         level = rt_hw_interrupt_disable();
+#ifdef RT_USING_SERIAL_V2
+        if (uart->tx_enabled)
+        {
+            rt_hw_interrupt_enable(level);
+            return -RT_EBUSY;
+        }
+#endif
         /* Like the vendor HAL, reset FIFOs before waiting for idle.
          * A busy controller can ignore LCR writes; DLL then aliases THR. */
         aic_write32(uart->base + UART_FCR,
@@ -191,7 +208,7 @@ static rt_err_t aic_uart_configure(struct rt_serial_device *serial,
     }
     if ((aic_read32(uart->base + UART_LCR) & 0xff) != lcr)
     {
-        /* Serial-v1 keeps the previous configuration on error. */
+        /* The serial core keeps the previous configuration on error. */
         if (aic_read32(uart->base + UART_LCR) & UART_LCR_DLAB)
         {
             uart_set_divisor(uart->base, old_divisor);
@@ -206,7 +223,7 @@ static rt_err_t aic_uart_configure(struct rt_serial_device *serial,
 restore_lcr:
     aic_write32(uart->base + UART_LCR, old_lcr);
 out:
-    uart_sync_rx(uart);
+    uart_sync_irq(uart);
     rt_hw_interrupt_enable(level);
     return ret;
 }
@@ -217,6 +234,42 @@ static rt_err_t aic_uart_control(struct rt_serial_device *serial, int cmd, void 
     rt_base_t level;
     rt_err_t ret;
 
+#ifdef RT_USING_SERIAL_V2
+    rt_ubase_t mode = (rt_ubase_t)arg;
+
+    if (cmd == RT_DEVICE_CHECK_OPTMODE)
+    {
+        return RT_SERIAL_TX_BLOCKING_BUFFER;
+    }
+    level = rt_hw_interrupt_disable();
+    if (cmd == RT_DEVICE_CTRL_CLOSE)
+    {
+        uart->rx_enabled = RT_FALSE;
+        uart->tx_enabled = RT_FALSE;
+    }
+    else if (cmd == RT_DEVICE_CTRL_CONFIG || cmd == RT_DEVICE_CTRL_CLR_INT)
+    {
+        if (mode == RT_SERIAL_RX_BLOCKING || mode == RT_SERIAL_RX_NON_BLOCKING)
+        {
+            uart->rx_enabled = cmd == RT_DEVICE_CTRL_CONFIG;
+        }
+        else if (mode == RT_SERIAL_TX_BLOCKING || mode == RT_SERIAL_TX_NON_BLOCKING)
+        {
+            /* Only transmit() may arm THRE after the FIFO has data. */
+            uart->tx_enabled = RT_FALSE;
+        }
+        else
+        {
+            rt_hw_interrupt_enable(level);
+            return -RT_EINVAL;
+        }
+    }
+    else
+    {
+        rt_hw_interrupt_enable(level);
+        return -RT_ENOSYS;
+    }
+#else
     if (cmd != RT_DEVICE_CTRL_SET_INT && cmd != RT_DEVICE_CTRL_CLR_INT)
     {
         return -RT_ENOSYS;
@@ -224,7 +277,8 @@ static rt_err_t aic_uart_control(struct rt_serial_device *serial, int cmd, void 
 
     level = rt_hw_interrupt_disable();
     uart->rx_enabled = (cmd == RT_DEVICE_CTRL_SET_INT);
-    ret = uart_sync_rx(uart);
+#endif
+    ret = uart_sync_irq(uart);
     rt_hw_interrupt_enable(level);
     return ret;
 }
@@ -265,7 +319,55 @@ static int aic_uart_getc(struct rt_serial_device *serial)
     return -1;
 }
 
+#ifdef RT_USING_SERIAL_V2
+static rt_ssize_t aic_uart_transmit(struct rt_serial_device *serial, rt_uint8_t *buf,
+                                    rt_size_t size, rt_uint32_t tx_flag)
+{
+    struct aic_uart *uart = serial->parent.user_data;
+    rt_base_t level = rt_hw_interrupt_disable();
+    rt_err_t ret;
+
+    uart->tx_enabled = RT_TRUE;
+    ret = uart_sync_irq(uart);
+    if (ret != RT_EOK)
+    {
+        uart->tx_enabled = RT_FALSE;
+    }
+    rt_hw_interrupt_enable(level);
+    return ret == RT_EOK ? (rt_ssize_t)size : ret;
+}
+
+/* Limit work per interrupt even when the peer continuously drains TX. */
+static void uart_tx_irq(struct aic_uart *uart)
+{
+    for (int i = 0; i < 16; i++)
+    {
+        rt_uint8_t byte;
+
+        if (!(aic_read32(uart->base + UART_USR) & UART_USR_TFNF))
+        {
+            break;
+        }
+        if (rt_hw_serial_control_isr(&uart->serial, RT_HW_SERIAL_CTRL_GETC, &byte) != RT_EOK)
+        {
+            /* Defer completion until the final FIFO batch has drained. */
+            if (i == 0)
+            {
+                uart->tx_enabled = RT_FALSE;
+                uart_sync_irq(uart);
+                rt_hw_serial_isr(&uart->serial, RT_SERIAL_EVENT_TX_DONE);
+            }
+            break;
+        }
+        aic_write32(uart->base + UART_THR, byte);
+    }
+}
+#endif
+
 static const struct rt_uart_ops aic_uart_ops = {
+#ifdef RT_USING_SERIAL_V2
+    .transmit = aic_uart_transmit,
+#endif
     .configure = aic_uart_configure,
     .control = aic_uart_control,
     .putc = aic_uart_putc,
@@ -276,17 +378,46 @@ static void aic_uart_isr(int vector, void *param)
 {
     struct aic_uart *uart = param;
 
+    rt_uint32_t cause = aic_read32(uart->base + UART_IIR) & UART_IIR_ID_MASK;
+
     /* A rejected LCR write can raise busy detect independently of IER.
      * Reading USR acknowledges it (D21x 11.4.6.6, D13x 12.4.6.6). */
-    if ((aic_read32(uart->base + UART_IIR) & UART_IIR_ID_MASK) == UART_IIR_BUSY)
+    if (cause == UART_IIR_BUSY)
     {
         (void)aic_read32(uart->base + UART_USR);
     }
+#ifdef RT_USING_SERIAL_V2
+    if (cause == UART_IIR_THRE && uart->tx_enabled)
+    {
+        uart_tx_irq(uart);
+    }
+    if (uart->rx_enabled)
+    {
+        int count = 0;
+
+        while (count < 64)
+        {
+            int ch = aic_uart_getc(&uart->serial);
+            if (ch < 0)
+            {
+                break;
+            }
+            rt_uint8_t byte = ch;
+            rt_hw_serial_control_isr(&uart->serial, RT_HW_SERIAL_CTRL_PUTC, &byte);
+            count++;
+        }
+        if (count)
+        {
+            rt_hw_serial_isr(&uart->serial, RT_SERIAL_EVENT_RX_IND);
+        }
+    }
+#else
     /* A pending interrupt can outlive a FIFO reset. */
     if (uart->rx_enabled && (aic_read32(uart->base + UART_LSR) & UART_LSR_DR))
     {
         rt_hw_serial_isr(&uart->serial, RT_SERIAL_EVENT_RX_IND);
     }
+#endif
 }
 
 void rt_hw_serial_init(void)
@@ -297,13 +428,24 @@ void rt_hw_serial_init(void)
     {
         struct aic_uart *uart = &uart_instances[index];
         rt_err_t ret;
+        rt_uint16_t flags = RT_DEVICE_FLAG_RDWR;
 
         uart->serial.ops = &aic_uart_ops;
         uart->serial.config = config;
+#ifdef RT_USING_SERIAL_V2
+        uart->serial.config.rx_bufsz = 512;
+#ifdef RT_USING_CONSOLE
+        /* Startup and panic output must work with interrupts disabled. */
+        if (!rt_strcmp(uart->name, RT_CONSOLE_DEVICE_NAME))
+        {
+            uart->serial.config.tx_bufsz = 0;
+        }
+#endif
+#else
+        flags |= RT_DEVICE_FLAG_INT_RX;
+#endif
         rt_hw_interrupt_mask(AIC_IRQ_VECTOR(uart->irq));
-        ret = rt_hw_serial_register(&uart->serial, uart->name,
-                                    RT_DEVICE_FLAG_RDWR | RT_DEVICE_FLAG_INT_RX,
-                                    uart);
+        ret = rt_hw_serial_register(&uart->serial, uart->name, flags, uart);
         RT_ASSERT(ret == RT_EOK);
         if (ret == RT_EOK)
         {

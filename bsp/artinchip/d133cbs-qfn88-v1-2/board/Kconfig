@@ -27,49 +27,49 @@ config BSP_USING_UART
 
 config BSP_USING_UART0
     bool "Enable UART0 console"
-    depends on RT_USING_SERIAL_V1
+    depends on RT_USING_SERIAL
     select BSP_USING_UART
     default y
 
 config BSP_USING_UART1
     bool "Enable UART1 on PD.2 and PD.3 (shared with LCD)"
-    depends on RT_USING_SERIAL_V1
+    depends on RT_USING_SERIAL
     select BSP_USING_UART
     default n
 
 config BSP_USING_UART2
     bool "Enable UART2 on PD.4 and PD.5 (shared with LCD)"
-    depends on RT_USING_SERIAL_V1
+    depends on RT_USING_SERIAL
     select BSP_USING_UART
     default n
 
 config BSP_USING_UART3
     bool "Enable UART3 on PE.0 and PE.1 (shared with Ethernet)"
-    depends on RT_USING_SERIAL_V1
+    depends on RT_USING_SERIAL
     select BSP_USING_UART
     default n
 
 config BSP_USING_UART4
     bool "Enable UART4 on PE.2 and PE.3 (shared with Ethernet)"
-    depends on RT_USING_SERIAL_V1
+    depends on RT_USING_SERIAL
     select BSP_USING_UART
     default n
 
 config BSP_USING_UART5
     bool "Enable UART5 on PE.4 and PE.5 (shared with Ethernet)"
-    depends on RT_USING_SERIAL_V1
+    depends on RT_USING_SERIAL
     select BSP_USING_UART
     default n
 
 config BSP_USING_UART6
     bool "Enable UART6 on PE.6 and PE.7 (shared with Ethernet)"
-    depends on RT_USING_SERIAL_V1
+    depends on RT_USING_SERIAL
     select BSP_USING_UART
     default n
 
 config BSP_USING_UART7
     bool "Enable UART7 on PE.8 and PE.9 (shared with Ethernet)"
-    depends on RT_USING_SERIAL_V1
+    depends on RT_USING_SERIAL
     select BSP_USING_UART
     default n
 

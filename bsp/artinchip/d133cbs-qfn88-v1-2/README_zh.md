@@ -20,6 +20,8 @@
 
 SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认注册 `uart0`、`gpio`、`wdt` 和 `rtc`。串口使用 Serial-v1，采用中断接收和轮询发送。
 
+默认使用 Serial-v1。选择 RT_USING_SERIAL_V2 时，控制台保留轮询发送，其他串口支持中断收发及阻塞和非阻塞模式。应用须使用 Serial-v2 打开标志。暂不支持串口 DMA 和流控。
+
 通过 `BSP_USING_UART1` 和 `BSP_USING_UART2` 启用双线串口。由于这些引脚与 LCD 数据线复用，两个选项默认关闭，启用前请确认板级接线。蓝牙电源和流控由应用管理。
 
 用 `list device` 检查设备注册。RTC 使用板载 32 kHz 时钟源，可开启 `RT_USING_ALARM` 使用单次闹钟。启用软件 RTC 时由它注册 `rtc`。打开空闲的看门狗后，默认超时为 10 秒，调用 `RT_DEVICE_CTRL_WDT_START` 启动。若引导程序已启动看门狗，驱动沿用原有超时值。关闭看门狗设备配置后仍可使用 `reboot`。
@@ -68,7 +70,7 @@ scons --pyconfig-silent
 scons -j8
 ```
 
-原生编译依赖 RT-Thread 和 GNU 工具链，生成 `rtthread.elf`、`rtthread.map` 和 `rtthread.bin`。通过 `scons --menuconfig` 修改配置。FinSH 需要启用 serial-v1 和 `BSP_USING_UART0`。
+原生编译依赖 RT-Thread 和 GNU 工具链，生成 `rtthread.elf`、`rtthread.map` 和 `rtthread.bin`。通过 `scons --menuconfig` 修改配置。FinSH 需要启用串口及 `BSP_USING_UART0`。
 
 ## 固件打包
 

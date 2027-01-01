@@ -29,10 +29,12 @@
 #define UART_USR 0x7C
 
 /* Interrupt enable register */
-#define UART_IER_RDA 0x01
+#define UART_IER_RDA  0x01
+#define UART_IER_THRE 0x02
 
 /* Interrupt identity register */
 #define UART_IIR_ID_MASK 0x0f
+#define UART_IIR_THRE    0x02
 #define UART_IIR_BUSY    0x07
 
 /* Line status register */

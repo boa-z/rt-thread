@@ -22,7 +22,7 @@
 | 内核移植 | RT-Thread RISC-V common port，包含双精度 FPU 上下文切换 |
 | 系统时钟 | CLINT 定时器，默认系统 Tick 为 1000 Hz |
 | 中断控制器 | PLIC |
-| UART0–UART7 | Serial-v1，轮询发送，中断接收 |
+| UART0–UART7 | 默认 Serial-v1，轮询发送，中断接收 |
 | 默认外设 | GPIO、看门狗、RTC、I²C0、I²C3 和按键 ADC |
 | 可选外设 | 背光 PWM、CAN0/1、SPI0/1、SPI NAND（默认只读）、TF 卡、以太网、USB1 主机、LVDS1、GT911、GE 和 DSPK1 音频播放 |
 | FinSH/MSH | 默认启用 |
@@ -84,13 +84,13 @@ scons -j8
 | `BSP_LCD_DOUBLE_BUFFER` | 关闭 | 2 × 1200 KiB |
 | `BSP_USING_LVGL` | 选择 LVGL 9.6–9.x 时开启 | LVDS1, RGB565 |
 | `BSP_USING_USBH1` | 选择 ehci_custom 时开启 | USB1 Type-A, PU.2 / PU.3 |
-| `BSP_USING_UART0` | 启用 | UART0 控制台，依赖 Serial-v1 |
+| `BSP_USING_UART0` | 启用 | UART0 控制台，依赖串口框架 |
 | `BSP_UART_CLK_FREQ` | 48000000 | UART0 输入时钟，单位 Hz |
 | `BSP_CLINT_FREQ` | 4000000 | CLINT 时基，单位 Hz |
 
 ADC v2 仅支持软件触发的同步序列。执行 `adc probe tsen` 和 `adc seq 50 0 1` 可按通道顺序读取两个原始值。
 
-UART 和 CLINT 的时钟设置必须与 Bootloader 配置一致。由于 Bootloader 未配置 UART1–UART7 的分频器，BSP 会将 UART0 已配置的分频值复制到这些实例。UART 驱动不支持 Serial-v2。
+UART 和 CLINT 的时钟设置必须与 Bootloader 配置一致。由于 Bootloader 未配置 UART1–UART7 的分频器，BSP 会将 UART0 已配置的分频值复制到这些实例。默认使用 Serial-v1。选择 RT_USING_SERIAL_V2 时，控制台保留轮询发送，其他串口支持中断收发及阻塞和非阻塞模式。应用须使用 Serial-v2 打开标志。暂不支持串口 DMA 和流控。
 
 UTest 默认关闭。如需使用，在 menuconfig 中启用 `RT_USING_UTESTCASES` 并选择所需测试用例，然后重新生成配置并构建。
 

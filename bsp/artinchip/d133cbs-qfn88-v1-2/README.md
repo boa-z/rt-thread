@@ -20,6 +20,8 @@
 
 SPI NAND stores the bootloader and firmware. RT-Thread runs from PSRAM and registers `uart0`, `gpio`, `wdt` and `rtc` by default. The serial-v1 driver uses interrupt-driven receive and polled transmit.
 
+Serial-v1 remains the default. With RT_USING_SERIAL_V2, the console uses polled TX even before interrupts are available. Other ports use interrupt-driven buffered TX and RX, with blocking and nonblocking modes. Use the Serial-v2 open flags. UART DMA and flow control are unavailable.
+
 Enable `BSP_USING_UART1` or `BSP_USING_UART2` for two-wire serial. Both default off because their pins also carry LCD data. Check the board wiring before enabling them. The BSP leaves Bluetooth power and flow control to the application.
 
 Use `list device` to check registration. The RTC uses the board's 32 kHz source. Enable `RT_USING_ALARM` for one-shot alarms. Selecting the software RTC gives it ownership of `rtc`. Opening an idle watchdog sets a default timeout of 10 seconds. Start it explicitly with `RT_DEVICE_CTRL_WDT_START`. An inherited running watchdog keeps its timeout. The `reboot` command also works when the watchdog device is disabled.
@@ -68,7 +70,7 @@ scons --pyconfig-silent
 scons -j8
 ```
 
-The build produces `rtthread.elf`, `rtthread.map` and `rtthread.bin` using RT-Thread and the GNU toolchain. Use `scons --menuconfig` to configure the BSP. Keep serial-v1 and `BSP_USING_UART0` enabled for FinSH.
+The build produces `rtthread.elf`, `rtthread.map` and `rtthread.bin` using RT-Thread and the GNU toolchain. Use `scons --menuconfig` to configure the BSP. Keep serial support and `BSP_USING_UART0` enabled for FinSH.
 
 ## Package the firmware
 

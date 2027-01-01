@@ -22,7 +22,7 @@ See the [official board documentation](https://aicdoc.artinchip.com/topics/produ
 | Kernel port | RT-Thread RISC-V common port, including double-precision FPU context switching |
 | System tick | CLINT timer, 1000 Hz tick by default |
 | Interrupt controller | PLIC |
-| UART0–UART7 | Serial-v1, polling TX and interrupt-driven RX |
+| UART0–UART7 | Default Serial-v1, polling TX and interrupt-driven RX |
 | Default devices | GPIO, watchdog, RTC, I²C0, I²C3 and key ADC |
 | Optional devices | Backlight PWM, CAN0/1, SPI0/1, SPI NAND (read-only by default), TF card, Ethernet, USB1 host, LVDS1, GT911, GE and DSPK1 audio |
 | FinSH/MSH | Enabled by default |
@@ -84,13 +84,13 @@ Generate `rtconfig.h` with the configuration tools rather than editing it direct
 | `BSP_LCD_DOUBLE_BUFFER` | Disabled | 2 × 1200 KiB |
 | `BSP_USING_LVGL` | On with LVGL 9.6–9.x | LVDS1, RGB565 |
 | `BSP_USING_USBH1` | On with ehci_custom | USB1 Type-A, PU.2 / PU.3 |
-| `BSP_USING_UART0` | Enabled | UART0 console; requires Serial-v1 |
+| `BSP_USING_UART0` | Enabled | UART0 console; requires serial support |
 | `BSP_UART_CLK_FREQ` | 48000000 | UART0 input clock in Hz |
 | `BSP_CLINT_FREQ` | 4000000 | CLINT timebase in Hz |
 
 ADC v2 supports synchronous software sequences only. Run `adc probe tsen` and `adc seq 50 0 1` for both raw samples in channel order.
 
-The UART and CLINT frequencies must match the bootloader configuration. For UART1–UART7, the BSP copies UART0's bootloader-programmed divider because the bootloader leaves those instances undivided. Serial-v2 is not supported by the UART driver.
+The UART and CLINT frequencies must match the bootloader configuration. For UART1–UART7, the BSP copies UART0's bootloader-programmed divider because the bootloader leaves those instances undivided. Serial-v1 remains the default. With RT_USING_SERIAL_V2, the console uses polled TX even before interrupts are available. Other ports use interrupt-driven buffered TX and RX, with blocking and nonblocking modes. Use the Serial-v2 open flags. UART DMA and flow control are unavailable.
 
 UTest is disabled by default. To use it, enable `RT_USING_UTESTCASES` and select the required test cases in menuconfig, then regenerate the configuration and rebuild.
 
