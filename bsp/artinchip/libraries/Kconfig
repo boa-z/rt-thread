@@ -17,3 +17,15 @@ config AIC_SOC_D21X
     help
         Build the common D21x SoC definitions and platform support.
         Individual RT-Thread device drivers are enabled by the board Kconfig.
+
+config BSP_UART_DMA
+    bool "Use GPDMA for buffered Serial v2 UART bursts"
+    depends on (AIC_SOC_D13X || AIC_SOC_D21X) && RT_USING_SERIAL_V2 && !RT_USING_TIMER_ALL_SOFT
+    default n
+    help
+        Share channels 3-7 with memory copies. Short transfers and busy
+        channels use FIFO interrupts. Console TX remains polled.
+
+config AIC_USING_GPDMA
+    bool
+    default y if BSP_SPI_RX_DMA || BSP_SPI_TX_DMA || BSP_USING_AUDIO || BSP_USING_DMA_MEMCPY || BSP_UART_DMA

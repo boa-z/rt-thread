@@ -10,12 +10,10 @@
 
 /* D21x User Manual 4.3, table 4-2. The SPI bus lock serializes users of
  * each dedicated channel. The two buses may transfer concurrently. */
-#define SRC_DRAM      1U
 #define SRC_BURST_16  (3U << 6)
 #define SRC_WIDTH_32  (2U << 9)
 #define DEST_FIXED    (1U << 24)
 #define SRC_FIXED     (1U << 8)
-#define DEST_DRAM     (1U << 16)
 #define DEST_BURST_16 (3U << 22)
 #define DEST_WIDTH_32 (2U << 25)
 #define SPI_PORT(n)   (10U + (n))
@@ -38,8 +36,13 @@ static void spi_complete(rt_uint32_t index, rt_err_t result)
 
 rt_err_t aic_spi_dma_start(rt_uint32_t index, rt_ubase_t fifo, const void *tx, rt_size_t len)
 {
-    struct spi_dma *ch = &channels[index];
+    struct spi_dma *ch;
 
+    if (index >= 2 || !len || len > SPI_DMA_SIZE || (len & 3U))
+    {
+        return -RT_EINVAL;
+    }
+    ch = &channels[index];
     /* A previous stop may have timed out. Do not recycle a descriptor
      * or write to a buffer still owned by the engine. */
     if (aic_dma_active(index))
@@ -51,13 +54,13 @@ rt_err_t aic_spi_dma_start(rt_uint32_t index, rt_ubase_t fifo, const void *tx, r
     if (tx)
     {
         rt_memcpy(ch->buffer, tx, len);
-        ch->task.cfg = SRC_DRAM | SRC_BURST_16 | SRC_WIDTH_32 | DEST_FIXED | (SPI_PORT(index) << 16);
+        ch->task.cfg = DMA_SRC_RAM | SRC_BURST_16 | SRC_WIDTH_32 | DEST_FIXED | (SPI_PORT(index) << 16);
         ch->task.src = (rt_ubase_t)ch->buffer;
         ch->task.dst = fifo;
     }
     else
     {
-        ch->task.cfg = DEST_DRAM | DEST_BURST_16 | DEST_WIDTH_32 | SRC_FIXED | SPI_PORT(index);
+        ch->task.cfg = DMA_DST_RAM | DEST_BURST_16 | DEST_WIDTH_32 | SRC_FIXED | SPI_PORT(index);
         ch->task.src = fifo;
         ch->task.dst = (rt_ubase_t)ch->buffer;
     }

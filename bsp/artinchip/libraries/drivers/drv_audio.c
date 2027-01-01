@@ -305,7 +305,7 @@ static rt_err_t codec_start(struct rt_audio_device *audio, int stream)
         aic_write32(TX_PLAYBACK, 0x300U | (7U << 4) | (rate_index << 1));
         aic_write32(TX_FIFO, FIFO_FLUSH | (64U << 8) | (1U << 2) | 3U);
         level = rt_hw_interrupt_disable();
-        ret = aic_dma_start(DMA_CHANNEL, tasks, DMA_DST_REQUEST, dma_complete);
+        ret = aic_dma_start_cyclic(DMA_CHANNEL, tasks, DMA_DST_REQUEST, dma_complete);
     }
     if (ret == RT_EOK)
     {
@@ -408,7 +408,7 @@ static int codec_init(void)
     for (int i = 0; i < 2; i++)
     {
         /* SDRAM to codec TX request 14, fixed destination, 32-bit words. */
-        tasks[i].cfg = 1U | (2U << 9) | (14U << 16) | (1U << 24) | (2U << 25);
+        tasks[i].cfg = DMA_SRC_RAM | (2U << 9) | (14U << 16) | (1U << 24) | (2U << 25);
         tasks[i].src = (rt_ubase_t)&samples[i * PERIOD_BYTES];
         tasks[i].dst = TX_DATA;
         tasks[i].len = PERIOD_BYTES;

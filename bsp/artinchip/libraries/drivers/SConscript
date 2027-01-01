@@ -30,8 +30,10 @@ if GetDepend('BSP_USING_SDMC1'):
     src += ['drv_sdmc.c']
 if GetDepend('BSP_SPI_RX_DMA') or GetDepend('BSP_SPI_TX_DMA'):
     src += ['spi_dma.c']
-if GetDepend('BSP_SPI_RX_DMA') or GetDepend('BSP_SPI_TX_DMA') or GetDepend('BSP_USING_AUDIO'):
+if GetDepend('AIC_USING_GPDMA'):
     src += ['gpdma.c']
+if GetDepend('BSP_USING_DMA_MEMCPY'):
+    src += ['dma_copy.c']
 if GetDepend('BSP_USING_USBH0') or GetDepend('BSP_USING_USBH1'):
     src += ['drv_usbh.c']
 if GetDepend('BSP_USING_GMAC0'):

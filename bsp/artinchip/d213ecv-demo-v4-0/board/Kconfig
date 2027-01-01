@@ -234,6 +234,13 @@ config BSP_USING_SDMC1
         Insert the card before boot. The host uses its internal DMA engine
         and supports standard-speed SD cards in 1-bit and 4-bit mode.
 
+config BSP_USING_DMA_MEMCPY
+    bool "Enable GPDMA memory copies on channels 3-7"
+    default n
+    help
+        Submit disjoint cache-line-aligned RAM buffers with aic_dma_copy_start.
+        Finish or cancel each outstanding copy before reusing its buffers.
+
 config BSP_SPI_RX_DMA
     bool "Use GPDMA for large SPI reads"
     depends on BSP_USING_SPI

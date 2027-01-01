@@ -88,13 +88,19 @@ Generate `rtconfig.h` with the configuration tools rather than editing it direct
 | `BSP_UART_CLK_FREQ` | 48000000 | UART0 input clock in Hz |
 | `BSP_CLINT_FREQ` | 4000000 | CLINT timebase in Hz |
 
+BSP_USING_DMA_MEMCPY enables GPDMA channels 3–7. In thread context, submit disjoint RAM regions that own whole cache lines with aic_dma_copy_start. Call aic_dma_copy_finish for each ticket with a timeout in ticks. On -RT_EBUSY retain both buffers and retry the same ticket until hardware stops. SPI and audio retain channels 0–2.
+
+Use `aic_dma_copyv_start` for 1–8 segments on one channel with one ticket. Sources may repeat. Destinations must be disjoint from each other and from every source. Reuse the segment list after submission, but retain all data buffers until `aic_dma_copy_finish` releases the job. A timeout or transfer error may leave partial writes.
+
 I²C defaults to 100 kHz. Use rt_i2c_control with RT_I2C_CTRL_SET_MAX_HZ to set a per-bus ceiling for the next transfer. With 24 MHz APB1, rates are capped at 400 kHz. Transfers below 200 Hz return -RT_EINVAL. Read bus->config.usage_freq for the programmed rate.
 
 BSP_USING_CLOCK_TIMER reserves PWM1 for system clock events. Open timer2 for one-shot and periodic operation, elapsed time and stop control on PWM2. The default is 1 MHz. Frequencies from 25 kHz to 1 MHz must divide the module clock exactly. Neither timer needs pins. Backlight PWM remains available.
 
 ADC v2 supports synchronous software sequences only. Run `adc probe tsen` and `adc seq 50 0 1` for both raw samples in channel order.
 
-The UART and CLINT frequencies must match the bootloader configuration. For UART1–UART7, the BSP copies UART0's bootloader-programmed divider because the bootloader leaves those instances undivided. Serial-v1 remains the default. With RT_USING_SERIAL_V2, the console uses polled TX even before interrupts are available. Other ports use interrupt-driven buffered TX and RX, with blocking and nonblocking modes. Use the Serial-v2 open flags. UART DMA and flow control are unavailable.
+The UART and CLINT frequencies must match the bootloader configuration. For UART1–UART7, the BSP copies UART0's bootloader-programmed divider because the bootloader leaves those instances undivided. Serial-v1 remains the default. With RT_USING_SERIAL_V2, the console uses polled TX even before interrupts are available. Other ports use interrupt-driven buffered TX and RX, with blocking and nonblocking modes. Use the Serial-v2 open flags. Flow control is unavailable.
+
+Optional `BSP_UART_DMA` uses GPDMA for contiguous TX data and bytes already in the RX FIFO, in batches of 8–64 bytes. It shares channels 3–7 with memory copies. Short transfers and requests with no free channel use interrupts. A hard timer checks for lost completions. A failed transfer falls back to interrupts for that direction until the port is reopened. Leave this option off with all-soft timers.
 
 UTest is disabled by default. To use it, enable `RT_USING_UTESTCASES` and select the required test cases in menuconfig, then regenerate the configuration and rebuild.
 

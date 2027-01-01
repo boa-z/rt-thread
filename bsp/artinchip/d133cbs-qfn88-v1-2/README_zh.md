@@ -20,7 +20,9 @@
 
 SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认注册 `uart0`、`gpio`、`wdt` 和 `rtc`。串口使用 Serial-v1，采用中断接收和轮询发送。
 
-默认使用 Serial-v1。选择 RT_USING_SERIAL_V2 时，控制台保留轮询发送，其他串口支持中断收发及阻塞和非阻塞模式。应用须使用 Serial-v2 打开标志。暂不支持串口 DMA 和流控。
+默认使用 Serial-v1。选择 RT_USING_SERIAL_V2 时，控制台保留轮询发送，其他串口支持中断收发及阻塞和非阻塞模式。应用须使用 Serial-v2 打开标志。暂不支持流控。
+
+可选的 `BSP_UART_DMA` 使用 GPDMA 搬运发送缓冲区的连续数据和接收 FIFO 中已有的数据，每批 8–64 字节。串口与内存复制共享通道 3–7。短包和通道不足时使用中断收发。硬定时器检查完成中断是否丢失。传输失败时，该方向改用中断，重新打开端口后可再次使用 DMA。全软定时器配置下不可用。
 
 通过 `BSP_USING_UART1` 和 `BSP_USING_UART2` 启用双线串口。由于这些引脚与 LCD 数据线复用，两个选项默认关闭，启用前请确认板级接线。蓝牙电源和流控由应用管理。
 
@@ -48,6 +50,10 @@ SPI NAND 用于存放引导程序和固件。RT-Thread 从 PSRAM 运行，默认
 | `BSP_USING_AUDIO` | PE12 输出 DSPK1，PD10 低电平开启功放。sound0 支持有符号 16 位双声道，标称采样率为 8、12、16、24、32、48 kHz。D13x 使用 PLL_INT1 / 49，实际采样率约低 0.35%，占用 GPDMA 通道 2。 |
 | `BSP_USING_LVDS0` | PD18–27 单链路 VESA-24，1024×600，像素时钟 52 MHz，PE13 高电平启用背光。占用 PLL_FRA2，每帧 RGB565 消耗 1200 KiB PSRAM。启用 `BSP_LCD_DOUBLE_BUFFER` 可翻页，复用旧帧前需等待 VSYNC。 |
 | `BSP_USING_GE` | `aic_ge_rgb565` 填充与复制，每行独占完整的 32 字节缓存行 |
+
+BSP_USING_DMA_MEMCPY 启用 GPDMA 通道 3–7。在线程中调用 aic_dma_copy_start 提交互不重叠且独占完整缓存行的 RAM 区域。每个任务须调用 aic_dma_copy_finish，超时单位为系统节拍。返回 -RT_EBUSY 时硬件尚未停止，必须保留缓冲区并用原票号重试。SPI 和音频仍使用通道 0–2。
+
+多段复制可调用 `aic_dma_copyv_start`，一次提交 1–8 段，共用一个通道和一张任务票。源区间可以重复，目标区间之间以及目标与任意源区间均不得重叠。提交返回后可复用段列表，所有数据缓冲区须保留到 `aic_dma_copy_finish` 完成回收。超时或传输错误可能留下部分写入的数据。
 
 I²C 默认 100 kHz。通过 rt_i2c_control 和 RT_I2C_CTRL_SET_MAX_HZ 设置各总线速率上限，下次传输时生效。24 MHz APB1 下最高 400 kHz，低于 200 Hz 时传输返回 -RT_EINVAL。实际配置频率可从 bus->config.usage_freq 读取。
 

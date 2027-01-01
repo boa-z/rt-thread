@@ -15,6 +15,9 @@
 #include <riscv_timer.h>
 #include "aic_soc.h"
 #include "aic_uart_reg.h"
+#ifdef BSP_UART_DMA
+#include "gpdma.h"
+#endif
 
 struct aic_uart
 {
@@ -25,6 +28,11 @@ struct aic_uart
     rt_bool_t rx_enabled;
 #ifdef RT_USING_SERIAL_V2
     rt_bool_t tx_enabled;
+#endif
+#ifdef BSP_UART_DMA
+    rt_uint8_t tx_dma;
+    rt_uint8_t rx_dma;
+    rt_uint32_t dma_faults;
 #endif
     rt_uint64_t tx_timeout_ticks;
 };
@@ -88,6 +96,16 @@ static rt_err_t uart_sync_irq(struct aic_uart *uart)
         ier |= UART_IER_THRE;
     }
 #endif
+#ifdef BSP_UART_DMA
+    if (uart->tx_dma)
+    {
+        ier &= ~UART_IER_THRE;
+    }
+    if (uart->rx_dma)
+    {
+        ier &= ~UART_IER_RDA;
+    }
+#endif
     if (aic_read32(uart->base + UART_LCR) & UART_LCR_DLAB)
     {
         rt_hw_interrupt_mask(AIC_IRQ_VECTOR(uart->irq));
@@ -95,8 +113,10 @@ static rt_err_t uart_sync_irq(struct aic_uart *uart)
     }
     if (ier)
     {
-        aic_write32(uart->base + UART_IER, ier);
+        /* The FIFO may already satisfy the trigger. Route the interrupt
+         * before raising its source, including after a DMA timeout. */
         rt_hw_interrupt_umask(AIC_IRQ_VECTOR(uart->irq));
+        aic_write32(uart->base + UART_IER, ier);
     }
     else
     {
@@ -107,12 +127,238 @@ static rt_err_t uart_sync_irq(struct aic_uart *uart)
     return RT_EOK;
 }
 
+static int aic_uart_getc(struct rt_serial_device *serial)
+{
+    struct aic_uart *uart = serial->parent.user_data;
+
+    if ((aic_read32(uart->base + UART_LSR) & UART_LSR_DR) &&
+        !(aic_read32(uart->base + UART_LCR) & UART_LCR_DLAB))
+    {
+        return aic_read32(uart->base + UART_RBR) & 0xff;
+    }
+    return -1;
+}
+
+#ifdef RT_USING_SERIAL_V2
+static rt_size_t uart_rx_drain(struct aic_uart *uart, rt_size_t limit)
+{
+    rt_size_t count = 0;
+
+    while (count < limit)
+    {
+        int ch = aic_uart_getc(&uart->serial);
+        if (ch < 0)
+        {
+            break;
+        }
+        rt_uint8_t byte = ch;
+        rt_hw_serial_control_isr(&uart->serial, RT_HW_SERIAL_CTRL_PUTC, &byte);
+        count++;
+    }
+    return count;
+}
+#endif
+
+#ifdef BSP_UART_DMA
+/* UART0..7 use request ports 16..23. Keep the DMA buffers independent
+ * of the serial core's heap FIFOs, including when close cancels a job. */
+#define UART_DMA_BATCH 64U
+#define UART_DMA_MIN   8U
+
+struct uart_batch
+{
+    rt_align(AIC_CACHE_LINE) struct dma_task task;
+    rt_uint8_t data[UART_DMA_BATCH];
+    struct aic_uart *uart;
+    rt_bool_t tx;
+    struct rt_timer timeout;
+    rt_uint32_t completed;
+};
+
+static struct uart_batch batches[DMA_CHANNEL_COUNT - DMA_SHARED_FIRST];
+
+static rt_bool_t dma_ready;
+
+static void uart_dma_cancel(struct aic_uart *uart, rt_bool_t tx)
+{
+    rt_uint8_t *channel = tx ? &uart->tx_dma : &uart->rx_dma;
+    rt_uint32_t request = tx ? UART_TX_DRQ : UART_RX_DRQ;
+
+    if (*channel)
+    {
+        aic_write32(uart->base + UART_HALT, aic_read32(uart->base + UART_HALT) & ~request);
+        rt_timer_stop(&batches[*channel - DMA_SHARED_FIRST].timeout);
+        aic_dma_cancel(*channel);
+        aic_dma_release(*channel);
+        *channel = 0;
+    }
+}
+
+static void uart_dma_done(rt_uint32_t channel, rt_err_t result)
+{
+    rt_base_t level = rt_hw_interrupt_disable();
+    struct uart_batch *batch = &batches[channel - DMA_SHARED_FIRST];
+    struct aic_uart *uart = batch->uart;
+    rt_size_t count = batch->task.len;
+    rt_bool_t tx = batch->tx;
+
+    if (result != RT_EOK)
+    {
+        /* A missed interrupt can leave a fully completed descriptor.
+         * Otherwise retire only the transferred prefix and fall back to
+         * FIFO interrupts until this direction is opened again. */
+        if (aic_dma_completed(channel) == batch->completed)
+        {
+            rt_uint32_t left = aic_dma_remaining(channel);
+            count = left && left <= count ? count - left : 0;
+            uart->dma_faults |= tx ? UART_TX_DRQ : UART_RX_DRQ;
+        }
+    }
+    if (tx && count)
+    {
+        /* THRE handles the next batch and the final TX_DONE event. */
+        struct rt_serial_tx_fifo *fifo = uart->serial.serial_tx;
+        rt_ringbuffer_get(&fifo->rb, batch->data, count);
+    }
+    else if (!tx && count)
+    {
+        aic_dma_complete(batch->data, sizeof(batch->data));
+        for (rt_size_t i = 0; i < count; i++)
+        {
+            rt_hw_serial_control_isr(&uart->serial, RT_HW_SERIAL_CTRL_PUTC, &batch->data[i]);
+        }
+    }
+    uart_dma_cancel(uart, tx);
+    if (!tx && result != RT_EOK)
+    {
+        /* The residual bytes can still be above the trigger level.
+         * Deliver them after the DMA prefix without waiting for an edge. */
+        count += uart_rx_drain(uart, UART_DMA_BATCH - count);
+    }
+    uart_sync_irq(uart);
+    rt_hw_interrupt_enable(level);
+    if (!tx && count)
+    {
+        rt_hw_serial_isr(&uart->serial, RT_SERIAL_EVENT_RX_IND);
+    }
+}
+
+static void uart_dma_timeout(void *arg)
+{
+    struct uart_batch *batch = arg;
+    rt_base_t level = rt_hw_interrupt_disable();
+    rt_uint32_t channel = DMA_SHARED_FIRST + (batch - batches);
+
+    if ((batch->tx ? batch->uart->tx_dma : batch->uart->rx_dma) == channel)
+    {
+        aic_dma_cancel(channel);
+        uart_dma_done(channel, -RT_ETIMEOUT);
+    }
+    rt_hw_interrupt_enable(level);
+}
+
+static int uart_dma_init(void)
+{
+    for (rt_size_t i = 0; i < RT_ARRAY_SIZE(batches); i++)
+    {
+        rt_timer_init(&batches[i].timeout, "uartdma", uart_dma_timeout, &batches[i],
+                      1, RT_TIMER_FLAG_ONE_SHOT | RT_TIMER_FLAG_HARD_TIMER);
+    }
+    dma_ready = RT_TRUE;
+    return RT_EOK;
+}
+INIT_PREV_EXPORT(uart_dma_init);
+
+/* Called with local interrupts masked. For RX only request bytes already
+ * present, so a short frame never waits for a full descriptor. */
+static rt_bool_t uart_dma_try(struct aic_uart *uart, rt_bool_t tx)
+{
+    rt_uint32_t port = 16U + (uart->base - AIC_UART_BASE(0)) / 0x1000U;
+    rt_uint32_t request = tx ? UART_TX_DRQ : UART_RX_DRQ;
+    rt_uint8_t *data = RT_NULL;
+    struct uart_batch *batch;
+    rt_size_t size;
+    int channel;
+    rt_tick_t ticks = RT_TICK_PER_SECOND / 10 + 1;
+
+    if (!dma_ready || (uart->dma_faults & request))
+    {
+        return RT_FALSE;
+    }
+    if (tx)
+    {
+        struct rt_serial_tx_fifo *fifo = uart->serial.serial_tx;
+        size = rt_ringbuffer_peek(&fifo->rb, &data);
+    }
+    else
+    {
+        size = aic_read32(uart->base + UART_RFL) & 0xffU;
+    }
+    if (size < UART_DMA_MIN)
+    {
+        return RT_FALSE;
+    }
+    if (size > UART_DMA_BATCH)
+    {
+        size = UART_DMA_BATCH;
+    }
+    channel = aic_dma_acquire();
+    if (channel < 0)
+    {
+        return RT_FALSE;
+    }
+    batch = &batches[channel - DMA_SHARED_FIRST];
+    batch->completed = aic_dma_completed(channel);
+    batch->uart = uart;
+    batch->tx = tx;
+    batch->task.len = size;
+    batch->task.next = DMA_END_OF_CHAIN;
+    if (tx)
+    {
+        /* Budget twelve bits per frame even at low baud rates. */
+        ticks += size * 12U * RT_TICK_PER_SECOND / uart->serial.config.baud_rate;
+        rt_memcpy(batch->data, data, size);
+        aic_dma_clean(batch->data, size);
+        batch->task.cfg = DMA_SRC_RAM | (port << 16) | (1U << 24);
+        batch->task.src = (rt_ubase_t)batch->data;
+        batch->task.dst = uart->base;
+        uart->tx_dma = channel;
+    }
+    else
+    {
+        aic_dma_prepare(batch->data, sizeof(batch->data));
+        batch->task.cfg = DMA_DST_RAM | port | (1U << 8);
+        batch->task.src = uart->base;
+        batch->task.dst = (rt_ubase_t)batch->data;
+        uart->rx_dma = channel;
+    }
+    aic_dma_clean(&batch->task, sizeof(batch->task));
+    uart_sync_irq(uart);
+    aic_write32(uart->base + UART_HSK, UART_HSK_REQUEST);
+    aic_write32(uart->base + UART_HALT, aic_read32(uart->base + UART_HALT) | request);
+    if (aic_dma_start(channel, &batch->task, tx ? DMA_DST_REQUEST : DMA_SRC_REQUEST, uart_dma_done) != RT_EOK)
+    {
+        uart_dma_cancel(uart, tx);
+        uart_sync_irq(uart);
+        return RT_FALSE;
+    }
+    rt_timer_control(&batch->timeout, RT_TIMER_CTRL_SET_TIME, &ticks);
+    rt_timer_start(&batch->timeout);
+    return RT_TRUE;
+}
+#endif
+
 static rt_err_t aic_uart_configure(struct rt_serial_device *serial,
                                    struct serial_configure *cfg)
 {
     struct aic_uart *uart = serial->parent.user_data;
     rt_uint32_t divisor, old_divisor, lcr, old_lcr, frame_bits;
     rt_uint64_t deadline, tx_timeout;
+    rt_uint32_t fcr = UART_FCR_ENABLE | UART_FCR_RX_RESET | UART_FCR_TX_RESET |
+                      UART_FCR_TX_TRIGGER | UART_FCR_RX_TRIGGER;
+#ifdef BSP_UART_DMA
+    fcr |= UART_FCR_DMA;
+#endif
     rt_err_t ret = -RT_EIO;
     rt_base_t level;
 
@@ -166,6 +412,13 @@ static rt_err_t aic_uart_configure(struct rt_serial_device *serial,
     {
         level = rt_hw_interrupt_disable();
 #ifdef RT_USING_SERIAL_V2
+#ifdef BSP_UART_DMA
+        if (uart->rx_dma)
+        {
+            rt_hw_interrupt_enable(level);
+            return -RT_EBUSY;
+        }
+#endif
         if (uart->tx_enabled)
         {
             rt_hw_interrupt_enable(level);
@@ -174,9 +427,7 @@ static rt_err_t aic_uart_configure(struct rt_serial_device *serial,
 #endif
         /* Like the vendor HAL, reset FIFOs before waiting for idle.
          * A busy controller can ignore LCR writes; DLL then aliases THR. */
-        aic_write32(uart->base + UART_FCR,
-                    UART_FCR_ENABLE | UART_FCR_RX_RESET | UART_FCR_TX_RESET |
-                        UART_FCR_TX_TRIGGER | UART_FCR_RX_TRIGGER);
+        aic_write32(uart->base + UART_FCR, fcr);
         if (!(aic_read32(uart->base + UART_USR) & UART_USR_BUSY))
         {
             break;
@@ -244,6 +495,10 @@ static rt_err_t aic_uart_control(struct rt_serial_device *serial, int cmd, void 
     level = rt_hw_interrupt_disable();
     if (cmd == RT_DEVICE_CTRL_CLOSE)
     {
+#ifdef BSP_UART_DMA
+        uart_dma_cancel(uart, RT_TRUE);
+        uart_dma_cancel(uart, RT_FALSE);
+#endif
         uart->rx_enabled = RT_FALSE;
         uart->tx_enabled = RT_FALSE;
     }
@@ -251,10 +506,18 @@ static rt_err_t aic_uart_control(struct rt_serial_device *serial, int cmd, void 
     {
         if (mode == RT_SERIAL_RX_BLOCKING || mode == RT_SERIAL_RX_NON_BLOCKING)
         {
+#ifdef BSP_UART_DMA
+            uart_dma_cancel(uart, RT_FALSE);
+            uart->dma_faults &= ~UART_RX_DRQ;
+#endif
             uart->rx_enabled = cmd == RT_DEVICE_CTRL_CONFIG;
         }
         else if (mode == RT_SERIAL_TX_BLOCKING || mode == RT_SERIAL_TX_NON_BLOCKING)
         {
+#ifdef BSP_UART_DMA
+            uart_dma_cancel(uart, RT_TRUE);
+            uart->dma_faults &= ~UART_TX_DRQ;
+#endif
             /* Only transmit() may arm THRE after the FIFO has data. */
             uart->tx_enabled = RT_FALSE;
         }
@@ -307,18 +570,6 @@ static int aic_uart_putc(struct rt_serial_device *serial, char c)
     return 1;
 }
 
-static int aic_uart_getc(struct rt_serial_device *serial)
-{
-    struct aic_uart *uart = serial->parent.user_data;
-
-    if ((aic_read32(uart->base + UART_LSR) & UART_LSR_DR) &&
-        !(aic_read32(uart->base + UART_LCR) & UART_LCR_DLAB))
-    {
-        return aic_read32(uart->base + UART_RBR) & 0xff;
-    }
-    return -1;
-}
-
 #ifdef RT_USING_SERIAL_V2
 static rt_ssize_t aic_uart_transmit(struct rt_serial_device *serial, rt_uint8_t *buf,
                                     rt_size_t size, rt_uint32_t tx_flag)
@@ -340,6 +591,12 @@ static rt_ssize_t aic_uart_transmit(struct rt_serial_device *serial, rt_uint8_t 
 /* Limit work per interrupt even when the peer continuously drains TX. */
 static void uart_tx_irq(struct aic_uart *uart)
 {
+#ifdef BSP_UART_DMA
+    if (uart->tx_dma || uart_dma_try(uart, RT_TRUE))
+    {
+        return;
+    }
+#endif
     for (int i = 0; i < 16; i++)
     {
         rt_uint8_t byte;
@@ -393,20 +650,14 @@ static void aic_uart_isr(int vector, void *param)
     }
     if (uart->rx_enabled)
     {
-        int count = 0;
-
-        while (count < 64)
+#ifdef BSP_UART_DMA
+        if (uart->rx_dma || uart_dma_try(uart, RT_FALSE))
         {
-            int ch = aic_uart_getc(&uart->serial);
-            if (ch < 0)
-            {
-                break;
-            }
-            rt_uint8_t byte = ch;
-            rt_hw_serial_control_isr(&uart->serial, RT_HW_SERIAL_CTRL_PUTC, &byte);
-            count++;
+            return;
         }
-        if (count)
+#endif
+
+        if (uart_rx_drain(uart, 64))
         {
             rt_hw_serial_isr(&uart->serial, RT_SERIAL_EVENT_RX_IND);
         }

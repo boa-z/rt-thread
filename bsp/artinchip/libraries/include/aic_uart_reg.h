@@ -16,17 +16,24 @@
 #define __AIC_UART_REG_H__
 
 /* Register offsets */
-#define UART_RBR 0x00
-#define UART_THR 0x00
-#define UART_DLL 0x00
-#define UART_DLH 0x04
-#define UART_IER 0x04
-#define UART_IIR 0x08
-#define UART_FCR 0x08
-#define UART_LCR 0x0C
-#define UART_MCR 0x10
-#define UART_LSR 0x14
-#define UART_USR 0x7C
+#define UART_RBR         0x00
+#define UART_THR         0x00
+#define UART_DLL         0x00
+#define UART_DLH         0x04
+#define UART_IER         0x04
+#define UART_IIR         0x08
+#define UART_FCR         0x08
+#define UART_LCR         0x0C
+#define UART_MCR         0x10
+#define UART_LSR         0x14
+#define UART_USR         0x7C
+#define UART_RFL         0x84
+#define UART_HSK         0x88
+#define UART_HALT        0xa4
+#define UART_HSK_REQUEST 0xe5U
+#define UART_TX_DRQ      (1U << 6)
+#define UART_RX_DRQ      (1U << 7)
+#define UART_FCR_DMA     (1U << 3)
 
 /* Interrupt enable register */
 #define UART_IER_RDA  0x01

@@ -168,7 +168,7 @@ void aic_peripheral_clock_init(void)
     aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_CAN_REG(1), AIC_CMU_BUS_GATE);
 #endif
 
-#if defined(BSP_SPI_RX_DMA) || defined(BSP_SPI_TX_DMA) || defined(BSP_USING_AUDIO)
+#ifdef AIC_USING_GPDMA
     aic_cmu_enable(AIC_CMU_BASE + AIC_CMU_DMA_REG, AIC_CMU_BUS_GATE);
 #endif
 

@@ -20,7 +20,9 @@
 
 SPI NAND stores the bootloader and firmware. RT-Thread runs from PSRAM and registers `uart0`, `gpio`, `wdt` and `rtc` by default. The serial-v1 driver uses interrupt-driven receive and polled transmit.
 
-Serial-v1 remains the default. With RT_USING_SERIAL_V2, the console uses polled TX even before interrupts are available. Other ports use interrupt-driven buffered TX and RX, with blocking and nonblocking modes. Use the Serial-v2 open flags. UART DMA and flow control are unavailable.
+Serial-v1 remains the default. With RT_USING_SERIAL_V2, the console uses polled TX even before interrupts are available. Other ports use interrupt-driven buffered TX and RX, with blocking and nonblocking modes. Use the Serial-v2 open flags. Flow control is unavailable.
+
+Optional `BSP_UART_DMA` uses GPDMA for contiguous TX data and bytes already in the RX FIFO, in batches of 8–64 bytes. It shares channels 3–7 with memory copies. Short transfers and requests with no free channel use interrupts. A hard timer checks for lost completions. A failed transfer falls back to interrupts for that direction until the port is reopened. Leave this option off with all-soft timers.
 
 Enable `BSP_USING_UART1` or `BSP_USING_UART2` for two-wire serial. Both default off because their pins also carry LCD data. Check the board wiring before enabling them. The BSP leaves Bluetooth power and flow control to the application.
 
@@ -48,6 +50,10 @@ Select these in `scons --menuconfig`. They default off. Check external wiring be
 | `BSP_USING_AUDIO` | DSPK1 playback on PE12, active-low amplifier enable on PD10. Use sound0 with signed 16-bit stereo at nominal 8, 12, 16, 24, 32 or 48 kHz. The D13x PLL_INT1 / 49 clock runs about 0.35% below nominal. GPDMA channel 2 is reserved. |
 | `BSP_USING_LVDS0` | Single-link VESA-24 on PD18–27, 1024×600 at 52 MHz with active-high PE13 backlight. Uses PLL_FRA2 and 1200 KiB of PSRAM per RGB565 frame. Enable `BSP_LCD_DOUBLE_BUFFER` for page flips. Wait for VSYNC before reusing the old frame. |
 | `BSP_USING_GE` | `aic_ge_rgb565` fill and copy. Each row must own complete 32-byte cache lines. |
+
+BSP_USING_DMA_MEMCPY enables GPDMA channels 3–7. In thread context, submit disjoint RAM regions that own whole cache lines with aic_dma_copy_start. Call aic_dma_copy_finish for each ticket with a timeout in ticks. On -RT_EBUSY retain both buffers and retry the same ticket until hardware stops. SPI and audio retain channels 0–2.
+
+Use `aic_dma_copyv_start` for 1–8 segments on one channel with one ticket. Sources may repeat. Destinations must be disjoint from each other and from every source. Reuse the segment list after submission, but retain all data buffers until `aic_dma_copy_finish` releases the job. A timeout or transfer error may leave partial writes.
 
 I²C defaults to 100 kHz. Use rt_i2c_control with RT_I2C_CTRL_SET_MAX_HZ to set a per-bus ceiling for the next transfer. With 24 MHz APB1, rates are capped at 400 kHz. Transfers below 200 Hz return -RT_EINVAL. Read bus->config.usage_freq for the programmed rate.
 
