@@ -520,11 +520,12 @@ static rt_err_t riscv_clic_ofw_init(struct rt_ofw_node *np, const struct rt_ofw_
     return RT_EOK;
 }
 
+static rt_bitmap_t thead_e907_clic_quirk = RT_BIT(CLIC_QUIRK_MINTTHRESH);
 static rt_bitmap_t xtensa_clic_quirk = RT_BIT(CLIC_QUIRK_MODE_FIXED) | RT_BIT(CLIC_QUIRK_MINTTHRESH);
 
-static const struct rt_ofw_node_id riscv_clic_ofw_ids[] =
-{
+static const struct rt_ofw_node_id riscv_clic_ofw_ids[] = {
     { .compatible = "cdns,xtensa-core-intc", .data = &xtensa_clic_quirk },
+    { .compatible = "thead,e907-clic", .data = &thead_e907_clic_quirk },
     { .compatible = "nuclei,eclic" },
     { .compatible = "nordic,nrf-clic" },
     { /* sentinel */ }
