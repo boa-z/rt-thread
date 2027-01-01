@@ -363,6 +363,11 @@ static int aic_spi_init(void)
         {
             return -RT_EINVAL;
         }
+        /* Only native CS0 is supported. GPIO providers are not ready at board init. */
+        if (rt_ofw_prop_read_bool(np, "cs-gpios") || rt_ofw_prop_read_bool(np, "cs-gpio"))
+        {
+            return -RT_EINVAL;
+        }
         port->bus.parent.ofw_node = np;
         port->bus.num_chipselect = 1;
 #endif
